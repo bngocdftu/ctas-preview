@@ -9,13 +9,21 @@ header{position:sticky;top:0;z-index:2;display:flex;flex-wrap:wrap;gap:8px;align
 button{font:inherit;padding:7px 14px;border:0;border-radius:6px;background:#e7e5e4;cursor:pointer}button.p{background:#7f1d1d;color:#fff}button:disabled{opacity:.5}
 header button{background:#fff2;color:#fff}header button.p{background:#fff;color:#7f1d1d}
 #n{background:#fbbf24;color:#000;border-radius:9px;padding:0 7px;font-size:12px;margin-left:4px}
-#log{max-width:860px;margin:0 auto;padding:16px 16px 150px}
+#log{max-width:860px;margin:0 auto;padding:16px 16px 300px}
 .m{margin:10px 0;padding:10px 14px;border-radius:10px;white-space:pre-wrap;overflow-wrap:anywhere}.u{background:#7f1d1d;color:#fff;margin-left:60px}.a{background:#fff;margin-right:60px}.s{background:#ecfccb}.e{background:#fee2e2}
 details{font-size:12px;color:#57534e;margin-top:4px}details pre{white-space:pre-wrap;background:#fafaf9;padding:6px;margin:4px 0;max-height:300px;overflow:auto}
 .m img{max-width:160px;border-radius:6px;margin:6px 6px 0 0;vertical-align:top}
 form#f{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid #e7e5e4;padding:10px}
-form#f>div{max-width:860px;margin:0 auto;display:flex;gap:8px;align-items:flex-end}
-textarea{flex:1;font:inherit;padding:8px;border:1px solid #d6d3d1;border-radius:8px;resize:vertical;min-height:46px}
+form#f>.box{max-width:860px;margin:0 auto;border:1px solid #d6d3d1;border-radius:18px;padding:8px;background:#fff}
+form#f.drag>.box{border-color:#7f1d1d;background:#fef2f2}
+.row{display:flex;gap:8px;align-items:flex-end}
+textarea{flex:1;font:inherit;padding:8px;border:0;outline:0;resize:none;min-height:42px;max-height:200px;background:transparent}
+#att{display:flex;gap:10px;flex-wrap:wrap;padding:4px 4px 8px}#att:empty{display:none}
+.th{position:relative;width:110px;height:110px;border-radius:16px;overflow:hidden;background:#e7e5e4;flex:none}
+.th img{width:100%;height:100%;object-fit:cover;display:block}
+.th button{position:absolute;top:6px;right:6px;width:26px;height:26px;padding:0;border-radius:50%;background:#0009;color:#fff;font-size:15px;line-height:26px;opacity:0;transition:opacity .15s}
+.th:hover button{opacity:1}@media(hover:none){.th button{opacity:1}}
+#ba{border-radius:50%;width:40px;height:40px;padding:0}#bs{border-radius:20px}
 #login{max-width:420px;margin:12vh auto;display:flex;flex-direction:column;gap:10px;background:#fff;padding:24px;border-radius:12px}
 #login input{padding:10px;font:inherit;border:1px solid #d6d3d1;border-radius:6px}#login small{color:#57534e}
 .chip{display:inline-block;background:#fef3c7;padding:2px 8px;border-radius:10px;font-size:12px;margin:2px}
@@ -29,8 +37,8 @@ textarea{flex:1;font:inherit;padding:8px;border:1px solid #d6d3d1;border-radius:
 <header><b>CTAS · Quản trị nội dung</b>
 <button id="bd">Thay đổi<span id="n">0</span></button><button id="bx">Huỷ thay đổi</button><button id="br">Chat mới</button><button class="p" id="bp" title="Đăng lại nếu lần trước lỗi">Đăng lại</button><button id="bo" title="Đăng xuất">⎋</button></header>
 <div id="log"></div>
-<form id="f"><div><button type="button" id="ba" title="Đính kèm ảnh">📎</button><input type="file" accept="image/*" multiple hidden id="fi">
-<textarea id="t" placeholder="Nhập yêu cầu… (Ctrl/⌘+Enter để gửi)"></textarea><button class="p" id="bs">Gửi</button></div><div id="att" style="max-width:860px;margin:4px auto 0"></div></form>
+<form id="f"><div class="box"><div id="att"></div><div class="row"><button type="button" id="ba" title="Đính kèm ảnh (hoặc dán/kéo thả ảnh)">📎</button><input type="file" accept="image/*" multiple hidden id="fi">
+<textarea id="t" rows="1" placeholder="Nhập yêu cầu… (Ctrl/⌘+Enter để gửi)"></textarea><button class="p" id="bs">Gửi</button></div></div></form>
 </div>
 <script>
 'use strict';
@@ -249,10 +257,18 @@ $('#login').onsubmit=async e=>{e.preventDefault();$('#le').textContent='';
 function logout(){localStorage.removeItem('ctas-admin');K={};show(false)}
 $('#bo').onclick=()=>{if(Object.keys(STAGED).length&&!confirm('Còn thay đổi chưa đăng. Vẫn đăng xuất?'))return;logout();location.reload()};
 $('#ba').onclick=()=>$('#fi').click();
-$('#fi').onchange=e=>{for(const f of e.target.files){const n='upload:'+(++nUp);UPL[n]=f;atts.push(n);$('#att').insertAdjacentHTML('beforeend','<span class="chip"></span>');$('#att').lastChild.textContent=f.name+' → '+n}e.target.value=''};
+function attach(files){for(const f of files){if(!f.type.startsWith('image/'))continue;const n='upload:'+(++nUp);UPL[n]=f;atts.push(n);
+  const d=document.createElement('div');d.className='th';d.innerHTML='<img alt=""><button type="button" title="Bỏ ảnh">×</button>';d.firstChild.src=URL.createObjectURL(f);
+  d.lastChild.onclick=()=>{atts=atts.filter(x=>x!==n);d.remove()};$('#att').appendChild(d)}}
+$('#fi').onchange=e=>{attach(e.target.files);e.target.value=''};
+$('#t').addEventListener('paste',e=>{const fs=[...e.clipboardData.files];if(fs.length){e.preventDefault();attach(fs)}});
+$('#t').addEventListener('input',e=>{e.target.style.height='auto';e.target.style.height=e.target.scrollHeight+'px'});
+addEventListener('dragover',e=>{e.preventDefault();$('#f').classList.add('drag')});
+addEventListener('dragleave',e=>{if(!e.relatedTarget)$('#f').classList.remove('drag')});
+addEventListener('drop',e=>{e.preventDefault();$('#f').classList.remove('drag');attach(e.dataTransfer.files)});
 $('#f').onsubmit=async e=>{e.preventDefault();let t=$('#t').value.trim();if(!t)return;
   if(atts.length)t+='\n\nẢnh đính kèm: '+atts.join(', ');add('u',t,null,atts.map(n=>URL.createObjectURL(UPL[n])));
-  $('#t').value='';atts=[];$('#att').innerHTML='';$('#bs').disabled=true;const w=add('a','Đang xử lý…');
+  $('#t').value='';$('#t').style.height='auto';atts=[];$('#att').innerHTML='';$('#bs').disabled=true;const w=add('a','Đang xử lý…');
   try{const r=await chat(t);w.remove();add('a',r.reply,r.steps,[...imgs]);await publishNow('Quản trị: '+t.split('\n')[0].slice(0,100))}catch(x){w.className='m e';w.textContent='Lỗi: '+x.message}finally{$('#bs').disabled=false}};
 $('#t').onkeydown=e=>{if(e.key=='Enter'&&(e.ctrlKey||e.metaKey))$('#f').requestSubmit()};
 $('#bd').onclick=()=>{const k=Object.keys(STAGED);const E=PEOPLE.flatMap(checkPerson);add('a',(k.length?'File sẽ đăng:\n• '+k.join('\n• '):'Chưa có thay đổi.')+'\n\nKiểm tra hồ sơ: '+(E.length?E.length+' lỗi\n'+E.join('\n'):'0 lỗi'))};
