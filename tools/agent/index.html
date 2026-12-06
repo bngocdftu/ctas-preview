@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CTAS · Quản trị nội dung</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,sans-serif;background:#f5f5f4;color:#1c1917}
+header{display:flex;gap:8px;align-items:center;padding:10px 16px;background:#7f1d1d;color:#fff}header b{flex:1}
+button{font:inherit;padding:7px 14px;border:0;border-radius:6px;background:#e7e5e4;cursor:pointer}button.p{background:#7f1d1d;color:#fff}
+header button{background:#fff2;color:#fff}header button.p{background:#fff;color:#7f1d1d}
+#log{max-width:820px;margin:0 auto;padding:16px 16px 140px}
+.m{margin:10px 0;padding:10px 14px;border-radius:10px;white-space:pre-wrap}.u{background:#7f1d1d;color:#fff;margin-left:60px}.a{background:#fff;margin-right:60px}
+details{font-size:12px;color:#57534e;margin:4px 0 0 0}details pre{white-space:pre-wrap;background:#fafaf9;padding:6px;margin:4px 0}
+form#f{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid #e7e5e4;padding:10px}
+form#f>div{max-width:820px;margin:0 auto;display:flex;gap:8px;align-items:flex-end}
+textarea{flex:1;font:inherit;padding:8px;border:1px solid #d6d3d1;border-radius:8px;resize:vertical;min-height:44px}
+#login{max-width:320px;margin:20vh auto;display:flex;flex-direction:column;gap:10px}#login input{padding:10px;font:inherit}
+.chip{display:inline-block;background:#fef3c7;padding:2px 8px;border-radius:10px;font-size:12px;margin:2px}
+</style></head><body>
+<form id="login" hidden><h2>Quản trị CTAS</h2><input type="password" name="password" placeholder="Mật khẩu" autofocus><button class="p">Đăng nhập</button><span id="le"></span></form>
+<div id="app" hidden>
+<header><b>CTAS · Quản trị nội dung</b><button id="bd">Xem thay đổi</button><button id="bx">Huỷ thay đổi</button><button id="br">Cuộc chat mới</button><button class="p" id="bp">Đăng lên web</button></header>
+<div id="log"><div class="m a">Chào anh/chị. Ví dụ: "Cập nhật lĩnh vực nghiên cứu của thầy Lê Hồng Phương thành …", "Thêm bài viết mới: …" (đính kèm ảnh bằng nút 📎).</div></div>
+<form id="f"><div><label><button type="button" onclick="this.nextElementSibling.click()">📎</button><input type="file" accept="image/*" multiple hidden id="fi"></label>
+<textarea id="t" placeholder="Nhập yêu cầu… (Ctrl+Enter để gửi)"></textarea><button class="p">Gửi</button></div><div id="att" style="max-width:820px;margin:4px auto 0"></div></form>
+</div>
+<script>
+const $=s=>document.querySelector(s),log=$('#log');let atts=[];
+const add=(c,t,steps)=>{const d=document.createElement('div');d.className='m '+c;d.textContent=t;
+ (steps||[]).forEach(s=>{const e=document.createElement('details');e.innerHTML='<summary>⚙ '+s.tool+'</summary><pre></pre>';e.querySelector('pre').textContent=s.out;d.appendChild(e)});
+ log.appendChild(d);scrollTo(0,document.body.scrollHeight);return d};
+const post=(u,b)=>fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})}).then(async r=>{if(r.status==401){show(false);throw 0}return r.json()});
+function show(ok){$('#login').hidden=ok;$('#app').hidden=!ok}
+fetch('/diff').then(r=>show(r.ok));
+$('#login').onsubmit=async e=>{e.preventDefault();const r=await fetch('/login',{method:'POST',body:new FormData(e.target)});r.ok?show(true):$('#le').textContent='Sai mật khẩu'};
+$('#fi').onchange=async e=>{for(const f of e.target.files){const fd=new FormData();fd.append('f',f);const r=await(await fetch('/upload',{method:'POST',body:fd})).json();
+ if(r.name){atts.push(r.name);$('#att').insertAdjacentHTML('beforeend','<span class="chip">'+f.name+' → '+r.name+'</span>')}}e.target.value=''};
+$('#f').onsubmit=async e=>{e.preventDefault();let t=$('#t').value.trim();if(!t)return;if(atts.length)t+='\n\nẢnh đính kèm: '+atts.join(', ');
+ add('u',t);$('#t').value='';atts=[];$('#att').innerHTML='';const w=add('a','Đang xử lý…');
+ try{const r=await post('/chat',{message:t});w.remove();add('a',r.reply,r.steps)}catch(x){w.textContent='Lỗi kết nối tới máy chủ/model.'}};
+$('#t').onkeydown=e=>{if(e.key=='Enter'&&(e.ctrlKey||e.metaKey))$('#f').requestSubmit()};
+$('#bd').onclick=async()=>{const r=await(await fetch('/diff')).json();add('a','File đã thay đổi:\n'+(r.status||'(không có)')+'\n\nKiểm tra:\n'+r.check)};
+$('#bx').onclick=async()=>{if(confirm('Huỷ mọi thay đổi chưa đăng?')){await post('/discard');add('a','Đã huỷ các thay đổi chưa đăng.')}};
+$('#br').onclick=async()=>{await post('/reset');log.innerHTML='';add('a','Cuộc chat mới.')};
+$('#bp').onclick=async()=>{const m=prompt('Mô tả ngắn thay đổi (để lưu lịch sử):','Cập nhật nội dung');if(m===null)return;const w=add('a','Đang đăng…');
+ const r=await post('/publish',{message:m});w.textContent=r.log};
+</script></body></html>
