@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>CTAS · Quản trị nội dung</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,sans-serif;background:#f5f5f4;color:#1c1917}
+header{position:sticky;top:0;z-index:2;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 16px;background:#7f1d1d;color:#fff}header b{flex:1}
+button{font:inherit;padding:7px 14px;border:0;border-radius:6px;background:#e7e5e4;cursor:pointer}button.p{background:#7f1d1d;color:#fff}button:disabled{opacity:.5}
+header button{background:#fff2;color:#fff}header button.p{background:#fff;color:#7f1d1d}
+#n{background:#fbbf24;color:#000;border-radius:9px;padding:0 7px;font-size:12px;margin-left:4px}
+#log{max-width:860px;margin:0 auto;padding:16px 16px 150px}
+.m{margin:10px 0;padding:10px 14px;border-radius:10px;white-space:pre-wrap;overflow-wrap:anywhere}.u{background:#7f1d1d;color:#fff;margin-left:60px}.a{background:#fff;margin-right:60px}.s{background:#ecfccb}.e{background:#fee2e2}
+details{font-size:12px;color:#57534e;margin-top:4px}details pre{white-space:pre-wrap;background:#fafaf9;padding:6px;margin:4px 0;max-height:300px;overflow:auto}
+.m img{max-width:160px;border-radius:6px;margin:6px 6px 0 0;vertical-align:top}
+form#f{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid #e7e5e4;padding:10px}
+form#f>div{max-width:860px;margin:0 auto;display:flex;gap:8px;align-items:flex-end}
+textarea{flex:1;font:inherit;padding:8px;border:1px solid #d6d3d1;border-radius:8px;resize:vertical;min-height:46px}
+#login{max-width:420px;margin:12vh auto;display:flex;flex-direction:column;gap:10px;background:#fff;padding:24px;border-radius:12px}
+#login input{padding:10px;font:inherit;border:1px solid #d6d3d1;border-radius:6px}#login small{color:#57534e}
+.chip{display:inline-block;background:#fef3c7;padding:2px 8px;border-radius:10px;font-size:12px;margin:2px}
+</style></head><body>
+<form id="login" hidden>
+<h2 style="margin:0">Quản trị nội dung CTAS</h2>
+<label>API key swarm.ftds.online<input name="llm" type="password" required placeholder="sk-..."></label>
+<label>GitHub token<input name="gh" type="password" required placeholder="github_pat_..."></label>
+<small>Token GitHub loại fine-grained, chỉ cấp cho repo ftulabs/ctas-preview, quyền <b>Contents: Read and write</b>. Hai mã chỉ lưu trong trình duyệt này.</small>
+<button class="p">Đăng nhập</button><span id="le" style="color:#b91c1c"></span>
+</form>
+<div id="app" hidden>
+<header><b>CTAS · Quản trị nội dung</b>
+<button id="bd">Thay đổi<span id="n">0</span></button><button id="bx">Huỷ thay đổi</button><button id="br">Chat mới</button><button class="p" id="bp">Đăng lên web</button><button id="bo" title="Đăng xuất">⎋</button></header>
+<div id="log"></div>
+<form id="f"><div><button type="button" id="ba" title="Đính kèm ảnh">📎</button><input type="file" accept="image/*" multiple hidden id="fi">
+<textarea id="t" placeholder="Nhập yêu cầu… (Ctrl/⌘+Enter để gửi)"></textarea><button class="p" id="bs">Gửi</button></div><div id="att" style="max-width:860px;margin:4px auto 0"></div></form>
+</div>
+<script>
+'use strict';
+const REPO='ftulabs/ctas-preview',BRANCH='main',LLM_URL='https://swarm.ftds.online/api/chat/completions',MODEL='Qwen3.8-27B';
+const $=s=>document.querySelector(s),log=$('#log');
+let K={},RULES='',PEOPLE=null,POSTS=null,PRE={},STAGED={},UPL={},HIST=[],atts=[],nUp=0;
+
+/* ================= GitHub ================= */
+async function gh(path,opt={}){
+  const r=await fetch('https://api.github.com/repos/'+REPO+path,{...opt,headers:{Authorization:'Bearer '+K.gh,Accept:opt.raw?'application/vnd.github.raw+json':'application/vnd.github+json',...(opt.body?{'Content-Type':'application/json'}:{})},cache:'no-store'});
+  if(!r.ok)throw new Error('GitHub '+r.status+': '+(await r.text()).slice(0,200));
+  return opt.raw?r.text():r.json();
+}
+const getFile=p=>gh('/contents/'+p+'?ref='+BRANCH+'&t='+Date.now(),{raw:true});
+function splitJS(s){const i=s.indexOf('['),j=s.lastIndexOf(']');return[s.slice(0,i),JSON.parse(s.slice(i,j+1))]}
+const joinJS=(pre,d)=>pre+JSON.stringify(d)+';\n';
+async function loadData(){
+  const [a,b,c]=await Promise.all([getFile('assets/people.js'),getFile('assets/news/data.js'),getFile('tools/content/CONTENT_RULES.md')]);
+  let x=splitJS(a);PRE.people=x[0];PEOPLE=x[1];x=splitJS(b);PRE.posts=x[0];POSTS=x[1];RULES=c;
+}
+const stage=(path,content,b64)=>{STAGED[path]={content,b64};$('#n').textContent=Object.keys(STAGED).length};
+async function publish(msg){
+  const ref=await gh('/git/ref/heads/'+BRANCH),base=ref.object.sha;
+  const cm=await gh('/git/commits/'+base);
+  // đổi ?v= để trình duyệt tải dữ liệu mới
+  const v=new Date().toISOString().replace(/\D/g,'').slice(0,12);
+  const tree=await gh('/git/trees/'+cm.tree.sha);
+  for(const f of tree.tree.filter(f=>f.type=='blob'&&/\.html$/.test(f.path)&&f.path!='quan-tri.html')){
+    const s=await getFile(f.path),n=s.replace(/(people\.js|news\/data\.js)\?v=[0-9a-z]+/g,(m,a)=>a+'?v='+v);
+    if(n!==s)stage(f.path,n);
+  }
+  const items=[];
+  for(const [path,f] of Object.entries(STAGED)){
+    const bl=await gh('/git/blobs',{method:'POST',body:JSON.stringify(f.b64?{content:f.content,encoding:'base64'}:{content:f.content,encoding:'utf-8'})});
+    items.push({path,mode:'100644',type:'blob',sha:bl.sha});
+  }
+  const t=await gh('/git/trees',{method:'POST',body:JSON.stringify({base_tree:cm.tree.sha,tree:items})});
+  const c=await gh('/git/commits',{method:'POST',body:JSON.stringify({message:msg,tree:t.sha,parents:[base]})});
+  await gh('/git/refs/heads/'+BRANCH,{method:'PATCH',body:JSON.stringify({sha:c.sha})});
+  return c.sha;
+}
+
+/* ================= Quy tắc (giống tools/content/ctas.py) ================= */
+const UNITS={qt:'Khoa Khoa học tính toán và định lượng',cs:'Khoa Khoa học máy tính',dsai:'Khoa Khoa học dữ liệu và Trí tuệ nhân tạo',ln:'Khoa Công nghệ liên ngành'};
+const CATS=['Thông báo','Thành tích','Sự kiện','Nghiên cứu','Đào tạo','Doanh nghiệp','Giảng viên'];
+const TITLES=['GS','PGS','TS','ThS','CN','GVC','NCS'],LIST=['interests','projects','awards','courses'],SEC=['dao-tao','cong-tac','cong-trinh'];
+const ENK=['role','field','intro','interests','projects','awards','courses','dao-tao','cong-tac'];
+const DEG_VI=['Tiến sĩ','Thạc sĩ','Cử nhân','Kỹ sư','Nghiên cứu sinh','Sau tiến sĩ'],DEG_EN=['PhD','MSc','MA','MBA','MEng','BSc','BA','BEng','Postdoc'];
+const VN=/[ăđơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹĩũ]/i;
+const NUM=/^\s*(\d+\s*[.)]\s+|\d+\s+·\s+|[-+•*]\s+)/,JUNK=/^(QUÁ TRÌNH|LÝ LỊCH|CÁC CÔNG TRÌNH|Lưu ý|TT\s*·|Thời gian\s*·|Bậc đào tạo)/i;
+const TAGS=new Set('p h2 h3 strong em a ul ol li img figure figcaption blockquote table thead tbody tr th td br'.split(' '));
+const BANNED=/cnkhdl|khoacoban|KHOACNKHDL/i,BOMON=/(^|[^\p{L}])bộ môn([^\p{L}]|$)/iu;
+const cap=s=>s.replace(/^([^\p{L}\p{N}]*)(\p{Ll})/u,(m,a,b)=>a+b.toUpperCase());
+function clean(s,num=true){s=String(s).replace(/\s+/g,' ').trim().replace(/\b(Tiến|Thạc) sỹ/g,'$1 sĩ').replace(/(\d) - (nay|\d)/g,'$1 – $2');if(num)s=s.replace(NUM,'');return cap(s.trim())}
+const normField=s=>(s||'').split(/\s*;\s*/).filter(x=>x.replace(/[ ;.]/g,'')).map(x=>clean(x).replace(/\.$/,'')).join('; ');
+function normPerson(p){
+  p.name=p.name.replace(/[.,]/g,' ').replace(/\s+/g,' ').trim();
+  if(p.email)p.email=p.email.trim().toLowerCase();
+  for(const k of['field','field_en'])if(p[k])p[k]=normField(p[k]);
+  for(const k of['intro','role','role_en'])if(p[k])p[k]=clean(p[k],false);
+  for(const k of LIST)if(k in p){p[k]=(p[k]||[]).filter(x=>String(x).trim()).map(x=>clean(x));if(!p[k].length)delete p[k]}
+  p.sec=p.sec||{};for(const k of SEC)if(k in p.sec){p.sec[k]=p.sec[k].filter(x=>String(x).trim()).map(x=>clean(x));if(!p.sec[k].length)delete p.sec[k]}
+  const en=p.en=p.en||{};
+  for(const k of ENK){const v=en[k];if(Array.isArray(v))en[k]=v.filter(x=>String(x).trim()).map(x=>clean(x));else if(typeof v=='string'&&v)en[k]=k=='field'?normField(v):clean(v,false);if(!en[k]||!en[k].length)delete en[k]}
+  if(en.field)p.field_en=en.field;if(en.role)p.role_en=en.role;
+  return p;
+}
+function checkPerson(p){
+  const E=[],err=m=>E.push('[hồ sơ '+(p.id||'?')+'] '+m);if(p.staff)return E;
+  for(const k of['id','name','unit','k','field'])if(!p[k])err('thiếu trường "'+k+'"');
+  if(p.id&&!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(p.id))err('id phải là slug không dấu');
+  const w=(p.name||'').split(' ');let i=0;while(TITLES.includes(w[i]))i++;if(w.length-i<2)err('tên phải có học hàm/học vị rồi họ tên đầy đủ');
+  if(!UNITS[p.k])err('k phải là một trong '+Object.keys(UNITS));else if(p.unit!==UNITS[p.k])err('unit phải là "'+UNITS[p.k]+'"');
+  if(p.email&&!/^[a-z0-9._%+-]+@ftu\.edu\.vn$/.test(p.email))err('email phải là @ftu.edu.vn: '+p.email);
+  if(p.photo&&!p.av)err('có ảnh dọc nhưng thiếu ảnh tròn (dùng set_photo)');
+  const lines=(label,arr)=>{for(const x of arr||[]){if(typeof x!='string'||!x.trim()){err(label+': có dòng rỗng');continue}
+    if(NUM.test(x))err(label+': không đánh số thủ công: "'+x.slice(0,50)+'"');
+    const m=x.match(/^[^\p{L}\p{N}]*(\p{L})/u);if(m&&m[1]!==m[1].toUpperCase())err(label+': phải viết hoa đầu dòng: "'+x.slice(0,50)+'"');
+    if(JUNK.test(x))err(label+': dòng tiêu đề biểu mẫu: "'+x.slice(0,50)+'"');
+    if(['field','interests'].includes(label)&&BOMON.test(x))err(label+': không dùng "bộ môn"')}};
+  lines('field',(p.field||'').split('; '));for(const k of LIST)lines(k,p[k]);const S=p.sec||{};for(const k of SEC)lines('sec.'+k,S[k]);
+  for(const x of S['dao-tao']||[])if(!DEG_VI.some(d=>x.startsWith(d)))err('dao-tao phải bắt đầu bằng '+DEG_VI.join('/')+': "'+x.slice(0,50)+'"');
+  if(p.intro&&BOMON.test(p.intro))err('intro: không dùng "bộ môn"');
+  const en=p.en;if(!en||typeof en!='object'){err('thiếu bản tiếng Anh "en"');return E}
+  if(p.field&&!en.field)err('thiếu en.field');if(p.intro&&!en.intro)err('có intro nhưng thiếu en.intro');
+  for(const k of[...LIST,'dao-tao','cong-tac']){const vi=LIST.includes(k)?p[k]:S[k];if(vi&&(en[k]||[]).length!==vi.length)err('en.'+k+' phải có '+vi.length+' dòng như bản tiếng Việt (đang '+(en[k]||[]).length+')')}
+  for(const k of['role','field','intro','interests','courses','dao-tao']){const v=en[k];for(const x of Array.isArray(v)?v:v?[v]:[])if(VN.test(x))err('en.'+k+' còn chữ tiếng Việt: "'+x.slice(0,60)+'"')}
+  for(const x of en['dao-tao']||[])if(!DEG_EN.some(d=>x.startsWith(d)))err('en.dao-tao phải bắt đầu bằng '+DEG_EN.join('/')+': "'+x.slice(0,50)+'"');
+  for(const k of['field','interests','projects','awards','courses','dao-tao','cong-tac']){const v=en[k];lines('en.'+k,typeof v=='string'?v.split('; '):v)}
+  if(JSON.stringify(en).includes('School of Technology'))err('en: dùng "College of Technology and Applied Sciences"');
+  return E;
+}
+const fmtD=iso=>iso.split('-').reverse().join('.');
+function checkPost(p,b){
+  const E=[],err=m=>E.push('[bài '+p.id+'] '+m);
+  for(const k of['iso','t','te','c','ex','pe'])if(!p[k])err('thiếu trường "'+k+'"');
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(p.iso||'')||isNaN(new Date(p.iso)))err('iso phải dạng YYYY-MM-DD');
+  if(!CATS.includes(p.c))err('c phải là một trong '+CATS.join(', '));
+  if((p.ex||'').length>220)err('ex tối đa 220 ký tự');if((p.t||'').length>150)err('t tối đa 150 ký tự');
+  if(p.t&&p.t===p.t.toUpperCase()&&/[A-ZĐ]{4}/.test(p.t))err('tiêu đề không viết HOA toàn bộ');
+  if(!b.html)err('thiếu html (nội dung tiếng Việt)');if(!b.he)err('thiếu he (nội dung tiếng Anh đầy đủ)');
+  for(const lang of['html','he']){const d=new DOMParser().parseFromString('<body>'+(b[lang]||''),'text/html');
+    const bad=[...new Set([...d.body.querySelectorAll('*')].map(e=>e.tagName.toLowerCase()).filter(t=>!TAGS.has(t)))];if(bad.length)err(lang+' dùng thẻ không cho phép: '+bad);
+    if([...d.body.querySelectorAll('*')].some(e=>[...e.attributes].some(a=>/^on|^style$|^class$/.test(a.name))))err(lang+' không dùng style=, class=, on...=');
+    if(BANNED.test(b[lang]||''))err(lang+' nhắc tới website/fanpage cũ');if(BOMON.test(b[lang]||''))err(lang+': không dùng "bộ môn"')}
+  return E;
+}
+
+/* ================= Ảnh ================= */
+const loadImg=blob=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>no(new Error('Không đọc được ảnh'));i.src=URL.createObjectURL(blob)});
+function draw(img,sx,sy,sw,sh,W,H,q=.88){const c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(img,sx,sy,sw,sh,0,0,W,H);return c.toDataURL('image/jpeg',q)}
+const b64=u=>u.split(',')[1];
+async function makePhotos(id,blob,face){
+  const img=await loadImg(blob),W=img.naturalWidth,H=img.naturalHeight;
+  if(Math.min(W,H)<400)throw new Error('Ảnh quá nhỏ ('+W+'×'+H+'); cần cạnh ngắn ít nhất 400px.');
+  let[cx,cy,fw]=face||(H>W?[.5,.3,.3]:[.5,.38,.22]);const fx=cx*W,fy=cy*H,fwp=fw*W;
+  const box=(w,h,top)=>[Math.min(Math.max(0,fx-w/2),Math.max(0,W-w)),Math.min(Math.max(0,top),Math.max(0,H-h)),w,h];
+  const pw=Math.min(W,fwp*2.6,H*3/4),ph=pw*4/3,side=Math.min(W,H,fwp*2);
+  const P=draw(img,...box(pw,ph,fy-fwp*.95),600,800),A=draw(img,...box(side,side,fy-side*.45),300,300);
+  stage('assets/people/'+id+'.jpg',b64(P),true);stage('assets/people/av/'+id+'.jpg',b64(A),true);
+  return[P,A];
+}
+async function saveCover(blob){const img=await loadImg(blob),s=Math.min(1,1600/Math.max(img.naturalWidth,img.naturalHeight));
+  return[draw(img,0,0,img.naturalWidth,img.naturalHeight,Math.round(img.naturalWidth*s),Math.round(img.naturalHeight*s),.86),img]}
+function thumb(img){const W=img.naturalWidth,H=img.naturalHeight,r=560/448;let w=W,h=W/r;if(h>H){h=H;w=H*r}
+  return draw(img,(W-w)/2,Math.max(0,Math.min(H-h,(H-h)*.4)),w,h,560,448,.85)}
+
+/* ================= Công cụ cho agent ================= */
+const TOOLS=[
+ ['list_people','Danh sách id và tên giảng viên',{}],
+ ['show_person','Xem hồ sơ đầy đủ (JSON)',{id:{type:'string'}},['id']],
+ ['update_person','Cập nhật hồ sơ. patch gồm id và các trường cần đổi (sec, en được gộp theo khoá; đặt giá trị null để xoá trường). is_new=true để tạo hồ sơ mới.',{patch:{type:'object'},is_new:{type:'boolean'}},['patch']],
+ ['set_photo','Tạo ảnh chân dung 3:4 và ảnh tròn từ ảnh đã tải lên. face="cx,cy,w" (tỉ lệ 0–1: tâm mặt, độ rộng mặt) nếu cần căn lại.',{id:{type:'string'},upload:{type:'string'},face:{type:'string'}},['id','upload']],
+ ['add_post','Thêm bài viết mới. post: {iso, t, te, c, html, he, ex, pe, src?}. images: danh sách upload:..., ảnh đầu là ảnh bìa.',{post:{type:'object'},images:{type:'array',items:{type:'string'}}},['post']],
+ ['check','Kiểm tra toàn bộ hồ sơ theo quy tắc',{}],
+].map(([name,description,properties,required])=>({type:'function',function:{name,description,parameters:{type:'object',properties,required:required||[]}}}));
+const imgs=[];
+async function callTool(name,a){
+  if(name=='list_people')return PEOPLE.map(p=>p.id+': '+p.name).join('\n');
+  if(name=='show_person'){const p=PEOPLE.find(x=>x.id==a.id);return p?JSON.stringify(p,null,1):'Không có hồ sơ '+a.id+'. Gọi list_people để xem id.'}
+  if(name=='check'){const E=PEOPLE.flatMap(checkPerson);return E.length?E.join('\n'):'0 lỗi.'}
+  if(name=='update_person'){
+    const pa=a.patch||{},i=PEOPLE.findIndex(x=>x.id==pa.id);
+    if(i<0&&!a.is_new)return 'Không có hồ sơ "'+pa.id+'". Đặt is_new=true để tạo mới.';
+    const p=JSON.parse(JSON.stringify(i<0?{id:pa.id,sec:{},en:{}}:PEOPLE[i]));
+    for(const[k,v]of Object.entries(pa)){if((k=='sec'||k=='en')&&v&&typeof v=='object'){p[k]=p[k]||{};for(const[kk,vv]of Object.entries(v))vv==null?delete p[k][kk]:p[k][kk]=vv}else if(v==null)delete p[k];else p[k]=v}
+    normPerson(p);const E=checkPerson(p);if(E.length)return 'KHÔNG ghi vì còn lỗi, hãy sửa rồi gọi lại:\n'+E.join('\n');
+    if(i<0)PEOPLE.push(p);else PEOPLE[i]=p;stage('assets/people.js',joinJS(PRE.people,PEOPLE));
+    return 'Đã cập nhật hồ sơ '+p.id+'. Xem: giang-vien.html?id='+p.id;
+  }
+  if(name=='set_photo'){
+    const p=PEOPLE.find(x=>x.id==a.id);if(!p)return 'Không có hồ sơ '+a.id;const u=UPL[a.upload];if(!u)return 'Không có ảnh '+a.upload;
+    const face=a.face?a.face.split(',').map(Number):null;const[P,A]=await makePhotos(a.id,u,face);
+    p.photo='assets/people/'+a.id+'.jpg';p.av='assets/people/av/'+a.id+'.jpg';stage('assets/people.js',joinJS(PRE.people,PEOPLE));
+    imgs.push(P,A);return 'Đã tạo ảnh dọc và ảnh tròn. Admin xem ảnh bên dưới; nếu mặt lệch thì gọi lại với face.';
+  }
+  if(name=='add_post'){
+    const s=a.post||{},iso=s.iso||'',base='n'+iso.replace(/-/g,'');
+    let seq=1;while(POSTS.some(p=>p.id==base+String(seq).padStart(2,'0')))seq++;const id=base+String(seq).padStart(2,'0');
+    const ex=clean((s.ex||(s.html||'').replace(/<[^>]+>/g,' ')),false);
+    const post={id,d:/^\d{4}-\d{2}-\d{2}$/.test(iso)?fmtD(iso):'',iso,t:clean(s.t||'',false),te:clean(s.te||'',false),c:s.c,cover:'',ex:ex.length>220?ex.slice(0,217).replace(/\s\S*$/,'')+'...':ex,pe:s.pe||'',src:s.src||'',news:true,n:0};
+    const body={html:s.html||'',he:s.he||'',imgs:[]};
+    const E=checkPost(post,body);for(const u of a.images||[])if(!UPL[u])E.push('Không có ảnh '+u);
+    if(E.length)return 'KHÔNG thêm bài vì còn lỗi, hãy sửa rồi gọi lại:\n'+E.join('\n');
+    let k=0;for(const u of a.images||[]){k++;const[url,img]=await saveCover(UPL[u]),rel='assets/news/'+id+'/'+String(k).padStart(2,'0')+'.jpg';
+      stage(rel,b64(url),true);body.imgs.push(rel);if(k==1){const th='assets/news/thumb/'+id+'.jpg',T=thumb(img);stage(th,b64(T),true);post.th=th;imgs.push(T)}}
+    post.cover=body.imgs[0]||'';post.n=body.imgs.length;
+    const pos=POSTS.findIndex(p=>!p.feat&&p.iso<=iso);POSTS.splice(pos<0?POSTS.length:pos,0,post);
+    stage('assets/news/data.js',joinJS(PRE.posts,POSTS));stage('assets/news/body/'+id+'.json',JSON.stringify(body));
+    return 'Đã thêm bài '+id+': bai-viet.html?id='+id;
+  }
+  return 'Không có công cụ '+name;
+}
+const SYSTEM=()=>`Bạn là trợ lý biên tập website CTAS (ctas.ftu.edu.vn). Bạn chỉ làm việc qua các công cụ được cấp. Hôm nay là ${new Date().toISOString().slice(0,10)}.
+
+Nguyên tắc bắt buộc:
+- Luôn trả lời bằng tiếng Việt, ngắn gọn.
+- Trước khi sửa hồ sơ, gọi show_person để xem dữ liệu hiện tại. Chỉ gửi các trường cần đổi; danh sách phải gửi đầy đủ (cả dòng cũ và mới).
+- Mỗi khi đổi một trường tiếng Việt, phải gửi kèm bản dịch tiếng Anh tương ứng trong "en" (cùng số dòng).
+- Bài viết mới luôn có đủ t, te, c, html, he (bản tiếng Anh đầy đủ), ex, pe.
+- Không bịa thông tin. Thiếu thì hỏi lại admin.
+- Nếu công cụ trả về lỗi, đọc lỗi, sửa dữ liệu và gọi lại. Không được bỏ qua lỗi.
+- Không tự đăng lên web. Sau khi sửa xong, tóm tắt thay đổi và nhắc admin bấm "Đăng lên web".
+- Ảnh do admin tải lên có tên dạng upload:N; dùng đúng tên đó khi gọi set_photo hoặc add_post.
+
+Quy tắc nội dung (bắt buộc tuân theo y hệt):
+
+${RULES}`;
+
+/* ================= Giao diện ================= */
+function add(cls,text,steps,pics){const d=document.createElement('div');d.className='m '+cls;d.textContent=text;
+  for(const s of steps||[]){const e=document.createElement('details');e.innerHTML='<summary>⚙ '+s.tool+'</summary><pre></pre>';e.querySelector('pre').textContent=s.out;d.appendChild(e)}
+  for(const u of pics||[]){const i=new Image();i.src=u;d.appendChild(i)}
+  log.appendChild(d);scrollTo(0,document.body.scrollHeight);return d}
+async function llm(){
+  const r=await fetch(LLM_URL,{method:'POST',headers:{Authorization:'Bearer '+K.llm,'Content-Type':'application/json'},
+    body:JSON.stringify({model:MODEL,temperature:.2,tools:TOOLS,messages:[{role:'system',content:SYSTEM()},...HIST.slice(-40)]})});
+  if(!r.ok)throw new Error('Model '+r.status+': '+(await r.text()).slice(0,200));return(await r.json()).choices[0].message}
+async function chat(msg){
+  HIST.push({role:'user',content:msg});const steps=[];imgs.length=0;
+  for(let n=0;n<12;n++){
+    const m=await llm(),keep={role:'assistant',content:m.content||''};if(m.tool_calls&&m.tool_calls.length)keep.tool_calls=m.tool_calls;HIST.push(keep);
+    if(!keep.tool_calls)return{reply:m.content||'',steps};
+    for(const tc of m.tool_calls){let out;try{out=await callTool(tc.function.name,JSON.parse(tc.function.arguments||'{}'))}catch(e){out='LỖI: '+e.message}
+      steps.push({tool:tc.function.name,out});HIST.push({role:'tool',tool_call_id:tc.id,content:out})}
+  }
+  return{reply:'Dừng vì quá nhiều bước, hãy nói rõ hơn yêu cầu.',steps};
+}
+function show(ok){$('#login').hidden=ok;$('#app').hidden=!ok}
+async function start(){try{await gh('');await loadData();show(true);if(!log.children.length)add('a','Chào anh/chị. Ví dụ:\n• "Thêm vào nghiên cứu quan tâm của thầy Lê Hồng Phương: …"\n• "Đổi ảnh cô Vũ Thị Hương Sắc" (đính kèm ảnh bằng 📎)\n• "Đăng bài mới ngày …: …" (đính kèm ảnh)\nThay đổi chỉ lên web khi bấm "Đăng lên web".');return true}
+  catch(e){show(false);$('#le').textContent=e.message;return false}}
+$('#login').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);K={llm:f.get('llm').trim(),gh:f.get('gh').trim()};
+  if(await start())localStorage.setItem('ctas-admin',JSON.stringify(K))};
+$('#bo').onclick=()=>{if(Object.keys(STAGED).length&&!confirm('Còn thay đổi chưa đăng. Vẫn đăng xuất?'))return;localStorage.removeItem('ctas-admin');location.reload()};
+$('#ba').onclick=()=>$('#fi').click();
+$('#fi').onchange=e=>{for(const f of e.target.files){const n='upload:'+(++nUp);UPL[n]=f;atts.push(n);$('#att').insertAdjacentHTML('beforeend','<span class="chip"></span>');$('#att').lastChild.textContent=f.name+' → '+n}e.target.value=''};
+$('#f').onsubmit=async e=>{e.preventDefault();let t=$('#t').value.trim();if(!t)return;
+  if(atts.length)t+='\n\nẢnh đính kèm: '+atts.join(', ');add('u',t,null,atts.map(n=>URL.createObjectURL(UPL[n])));
+  $('#t').value='';atts=[];$('#att').innerHTML='';$('#bs').disabled=true;const w=add('a','Đang xử lý…');
+  try{const r=await chat(t);w.remove();add('a',r.reply,r.steps,[...imgs])}catch(x){w.className='m e';w.textContent='Lỗi: '+x.message}finally{$('#bs').disabled=false}};
+$('#t').onkeydown=e=>{if(e.key=='Enter'&&(e.ctrlKey||e.metaKey))$('#f').requestSubmit()};
+$('#bd').onclick=()=>{const k=Object.keys(STAGED);const E=PEOPLE.flatMap(checkPerson);add('a',(k.length?'File sẽ đăng:\n• '+k.join('\n• '):'Chưa có thay đổi.')+'\n\nKiểm tra hồ sơ: '+(E.length?E.length+' lỗi\n'+E.join('\n'):'0 lỗi'))};
+$('#bx').onclick=async()=>{if(!confirm('Huỷ mọi thay đổi chưa đăng?'))return;STAGED={};$('#n').textContent=0;await loadData();add('a','Đã huỷ, dữ liệu tải lại từ web.')};
+$('#br').onclick=()=>{HIST=[];log.innerHTML='';add('a','Cuộc chat mới. Các thay đổi chưa đăng vẫn được giữ.')};
+$('#bp').onclick=async()=>{if(!Object.keys(STAGED).length)return add('a','Chưa có thay đổi nào.');
+  const E=PEOPLE.flatMap(checkPerson);if(E.length)return add('e','Chưa đăng vì còn lỗi:\n'+E.join('\n'));
+  const m=prompt('Mô tả ngắn thay đổi:','Cập nhật nội dung qua trang quản trị');if(m===null)return;
+  const w=add('a','Đang đăng…');$('#bp').disabled=true;
+  try{const sha=await publish(m);STAGED={};$('#n').textContent=0;await loadData();w.className='m s';w.textContent='Đã đăng (commit '+sha.slice(0,7)+'). Web cập nhật sau 1–2 phút.'}
+  catch(x){w.className='m e';w.textContent='Lỗi khi đăng: '+x.message+'\nThay đổi vẫn được giữ, có thể bấm đăng lại.'}finally{$('#bp').disabled=false}};
+addEventListener('beforeunload',e=>{if(Object.keys(STAGED).length){e.preventDefault();e.returnValue=''}});
+try{K=JSON.parse(localStorage.getItem('ctas-admin'))||{}}catch(e){}
+K.gh?start():show(false);
+</script></body></html>
