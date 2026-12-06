@@ -21,9 +21,7 @@ textarea{flex:1;font:inherit;padding:8px;border:1px solid #d6d3d1;border-radius:
 </style></head><body>
 <form id="login" hidden>
 <h2 style="margin:0">Quản trị nội dung CTAS</h2>
-<label>API key swarm.ftds.online<input name="llm" type="password" required placeholder="sk-..."></label>
-<label>GitHub token<input name="gh" type="password" required placeholder="github_pat_..."></label>
-<small>Token GitHub loại fine-grained, chỉ cấp cho repo ftulabs/ctas-preview, quyền <b>Contents: Read and write</b>. Hai mã chỉ lưu trong trình duyệt này.</small>
+<input name="pw" type="password" required placeholder="Mật khẩu" autofocus>
 <button class="p">Đăng nhập</button><span id="le" style="color:#b91c1c"></span>
 </form>
 <div id="app" hidden>
@@ -35,13 +33,14 @@ textarea{flex:1;font:inherit;padding:8px;border:1px solid #d6d3d1;border-radius:
 </div>
 <script>
 'use strict';
-const REPO='ftulabs/ctas-preview',BRANCH='main',LLM_URL='https://swarm.ftds.online/api/chat/completions',MODEL='Qwen3.8-27B';
+const API='https://ctas-admin.bason.workers.dev',BRANCH='main';
 const $=s=>document.querySelector(s),log=$('#log');
 let K={},RULES='',PEOPLE=null,POSTS=null,PRE={},STAGED={},UPL={},HIST=[],atts=[],nUp=0;
 
 /* ================= GitHub ================= */
 async function gh(path,opt={}){
-  const r=await fetch('https://api.github.com/repos/'+REPO+path,{...opt,headers:{Authorization:'Bearer '+K.gh,Accept:opt.raw?'application/vnd.github.raw+json':'application/vnd.github+json',...(opt.body?{'Content-Type':'application/json'}:{})},cache:'no-store'});
+  const r=await fetch(API+'/gh'+path,{...opt,headers:{Authorization:'Bearer '+K.token,Accept:opt.raw?'application/vnd.github.raw+json':'application/vnd.github+json',...(opt.body?{'Content-Type':'application/json'}:{})},cache:'no-store'});
+  if(r.status==401){logout();throw new Error('Phiên đăng nhập hết hạn')}
   if(!r.ok)throw new Error('GitHub '+r.status+': '+(await r.text()).slice(0,200));
   return opt.raw?r.text():r.json();
 }
@@ -227,8 +226,9 @@ function add(cls,text,steps,pics){const d=document.createElement('div');d.classN
   for(const u of pics||[]){const i=new Image();i.src=u;d.appendChild(i)}
   log.appendChild(d);scrollTo(0,document.body.scrollHeight);return d}
 async function llm(){
-  const r=await fetch(LLM_URL,{method:'POST',headers:{Authorization:'Bearer '+K.llm,'Content-Type':'application/json'},
-    body:JSON.stringify({model:MODEL,temperature:.2,tools:TOOLS,messages:[{role:'system',content:SYSTEM()},...HIST.slice(-40)]})});
+  const r=await fetch(API+'/llm',{method:'POST',headers:{Authorization:'Bearer '+K.token,'Content-Type':'application/json'},
+    body:JSON.stringify({temperature:.2,tools:TOOLS,messages:[{role:'system',content:SYSTEM()},...HIST.slice(-40)]})});
+  if(r.status==401){logout();throw new Error('Phiên đăng nhập hết hạn')}
   if(!r.ok)throw new Error('Model '+r.status+': '+(await r.text()).slice(0,200));return(await r.json()).choices[0].message}
 async function chat(msg){
   HIST.push({role:'user',content:msg});const steps=[];imgs.length=0;
@@ -241,11 +241,14 @@ async function chat(msg){
   return{reply:'Dừng vì quá nhiều bước, hãy nói rõ hơn yêu cầu.',steps};
 }
 function show(ok){$('#login').hidden=ok;$('#app').hidden=!ok}
-async function start(){try{await gh('');await loadData();show(true);if(!log.children.length)add('a','Chào anh/chị. Ví dụ:\n• "Thêm vào nghiên cứu quan tâm của thầy Lê Hồng Phương: …"\n• "Đổi ảnh cô Vũ Thị Hương Sắc" (đính kèm ảnh bằng 📎)\n• "Đăng bài mới ngày …: …" (đính kèm ảnh)\nThay đổi chỉ lên web khi bấm "Đăng lên web".');return true}
+async function start(){try{await loadData();show(true);if(!log.children.length)add('a','Chào anh/chị. Ví dụ:\n• "Thêm vào nghiên cứu quan tâm của thầy Lê Hồng Phương: …"\n• "Đổi ảnh cô Vũ Thị Hương Sắc" (đính kèm ảnh bằng 📎)\n• "Đăng bài mới ngày …: …" (đính kèm ảnh)\nThay đổi chỉ lên web khi bấm "Đăng lên web".');return true}
   catch(e){show(false);$('#le').textContent=e.message;return false}}
-$('#login').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);K={llm:f.get('llm').trim(),gh:f.get('gh').trim()};
-  if(await start())localStorage.setItem('ctas-admin',JSON.stringify(K))};
-$('#bo').onclick=()=>{if(Object.keys(STAGED).length&&!confirm('Còn thay đổi chưa đăng. Vẫn đăng xuất?'))return;localStorage.removeItem('ctas-admin');location.reload()};
+$('#login').onsubmit=async e=>{e.preventDefault();$('#le').textContent='';
+  const r=await fetch(API+'/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:new FormData(e.target).get('pw')})}).catch(()=>null);
+  if(!r||!r.ok){$('#le').textContent=r?'Sai mật khẩu':'Không kết nối được máy chủ';return}
+  K={token:(await r.json()).token};localStorage.setItem('ctas-admin',JSON.stringify(K));start()};
+function logout(){localStorage.removeItem('ctas-admin');K={};show(false)}
+$('#bo').onclick=()=>{if(Object.keys(STAGED).length&&!confirm('Còn thay đổi chưa đăng. Vẫn đăng xuất?'))return;logout();location.reload()};
 $('#ba').onclick=()=>$('#fi').click();
 $('#fi').onchange=e=>{for(const f of e.target.files){const n='upload:'+(++nUp);UPL[n]=f;atts.push(n);$('#att').insertAdjacentHTML('beforeend','<span class="chip"></span>');$('#att').lastChild.textContent=f.name+' → '+n}e.target.value=''};
 $('#f').onsubmit=async e=>{e.preventDefault();let t=$('#t').value.trim();if(!t)return;
@@ -264,5 +267,5 @@ $('#bp').onclick=async()=>{if(!Object.keys(STAGED).length)return add('a','Chưa 
   catch(x){w.className='m e';w.textContent='Lỗi khi đăng: '+x.message+'\nThay đổi vẫn được giữ, có thể bấm đăng lại.'}finally{$('#bp').disabled=false}};
 addEventListener('beforeunload',e=>{if(Object.keys(STAGED).length){e.preventDefault();e.returnValue=''}});
 try{K=JSON.parse(localStorage.getItem('ctas-admin'))||{}}catch(e){}
-K.gh?start():show(false);
+K.token?start():show(false);
 </script></body></html>
