@@ -26,7 +26,7 @@ textarea{flex:1;font:inherit;padding:8px;border:1px solid #d6d3d1;border-radius:
 </form>
 <div id="app" hidden>
 <header><b>CTAS · Quản trị nội dung</b>
-<button id="bd">Thay đổi<span id="n">0</span></button><button id="bx">Huỷ thay đổi</button><button id="br">Chat mới</button><button class="p" id="bp">Đăng lên web</button><button id="bo" title="Đăng xuất">⎋</button></header>
+<button id="bd">Thay đổi<span id="n">0</span></button><button id="bx">Huỷ thay đổi</button><button id="br">Chat mới</button><button class="p" id="bp" title="Đăng lại nếu lần trước lỗi">Đăng lại</button><button id="bo" title="Đăng xuất">⎋</button></header>
 <div id="log"></div>
 <form id="f"><div><button type="button" id="ba" title="Đính kèm ảnh">📎</button><input type="file" accept="image/*" multiple hidden id="fi">
 <textarea id="t" placeholder="Nhập yêu cầu… (Ctrl/⌘+Enter để gửi)"></textarea><button class="p" id="bs">Gửi</button></div><div id="att" style="max-width:860px;margin:4px auto 0"></div></form>
@@ -44,7 +44,7 @@ async function gh(path,opt={}){
   if(!r.ok)throw new Error('GitHub '+r.status+': '+(await r.text()).slice(0,200));
   return opt.raw?r.text():r.json();
 }
-const getFile=p=>gh('/contents/'+p+'?ref='+BRANCH+'&t='+Date.now(),{raw:true});
+const getFile=(p,br=BRANCH)=>gh('/contents/'+p+'?ref='+br+'&t='+Date.now(),{raw:true});
 function splitJS(s){const i=s.indexOf('['),j=s.lastIndexOf(']');return[s.slice(0,i),JSON.parse(s.slice(i,j+1))]}
 const joinJS=(pre,d)=>pre+JSON.stringify(d)+';\n';
 async function loadData(){
@@ -52,24 +52,22 @@ async function loadData(){
   let x=splitJS(a);PRE.people=x[0];PEOPLE=x[1];x=splitJS(b);PRE.posts=x[0];POSTS=x[1];RULES=c;
 }
 const stage=(path,content,b64)=>{STAGED[path]={content,b64};$('#n').textContent=Object.keys(STAGED).length};
-async function publish(msg){
-  const ref=await gh('/git/ref/heads/'+BRANCH),base=ref.object.sha;
+// Trang nào nạp file dữ liệu nào: chỉ đổi ?v= ở đúng các trang đó để trình duyệt tải bản mới
+const USES={'assets/people.js':['khoa.html','giang-vien.html'],
+  'assets/news/data.js':'bai-viet cloud co-cau dao-tao dinh-huong du-an-sinh-vien ftullm giang-vien gioi-thieu hoi-thao index khoa khong-gian lms nganh nghien-cuu techlab tin-tuc tuyen-dung'.split(' ').map(x=>x+'.html')};
+async function publish(msg,branch=BRANCH){
+  const ref=await gh('/git/ref/heads/'+branch),base=ref.object.sha;
   const cm=await gh('/git/commits/'+base);
-  // đổi ?v= để trình duyệt tải dữ liệu mới
-  const v=new Date().toISOString().replace(/\D/g,'').slice(0,12);
-  const tree=await gh('/git/trees/'+cm.tree.sha);
-  for(const f of tree.tree.filter(f=>f.type=='blob'&&/\.html$/.test(f.path)&&f.path!='quan-tri.html')){
-    const s=await getFile(f.path),n=s.replace(/(people\.js|news\/data\.js)\?v=[0-9a-z]+/g,(m,a)=>a+'?v='+v);
-    if(n!==s)stage(f.path,n);
-  }
-  const items=[];
-  for(const [path,f] of Object.entries(STAGED)){
-    const bl=await gh('/git/blobs',{method:'POST',body:JSON.stringify(f.b64?{content:f.content,encoding:'base64'}:{content:f.content,encoding:'utf-8'})});
-    items.push({path,mode:'100644',type:'blob',sha:bl.sha});
-  }
+  const files={...STAGED},v=new Date().toISOString().replace(/\D/g,'').slice(0,12);
+  for(const[data,pages]of Object.entries(USES)){if(!files[data])continue;const key=data.replace('assets/','');
+    for(const pg of pages){const s=files[pg]?files[pg].content:await getFile(pg,branch);
+      const n=s.split(key+'?v=').map((x,i)=>i?x.replace(/^[0-9a-z]+/,v):x).join(key+'?v=');if(n!==s)files[pg]={content:n}}}
+  const items=await Promise.all(Object.entries(files).map(async([path,f])=>{
+    const bl=await gh('/git/blobs',{method:'POST',body:JSON.stringify({content:f.content,encoding:f.b64?'base64':'utf-8'})});
+    return{path,mode:'100644',type:'blob',sha:bl.sha}}));
   const t=await gh('/git/trees',{method:'POST',body:JSON.stringify({base_tree:cm.tree.sha,tree:items})});
   const c=await gh('/git/commits',{method:'POST',body:JSON.stringify({message:msg,tree:t.sha,parents:[base]})});
-  await gh('/git/refs/heads/'+BRANCH,{method:'PATCH',body:JSON.stringify({sha:c.sha})});
+  await gh('/git/refs/heads/'+branch,{method:'PATCH',body:JSON.stringify({sha:c.sha})});
   return c.sha;
 }
 
@@ -213,7 +211,7 @@ Nguyên tắc bắt buộc:
 - Bài viết mới luôn có đủ t, te, c, html, he (bản tiếng Anh đầy đủ), ex, pe.
 - Không bịa thông tin. Thiếu thì hỏi lại admin.
 - Nếu công cụ trả về lỗi, đọc lỗi, sửa dữ liệu và gọi lại. Không được bỏ qua lỗi.
-- Không tự đăng lên web. Sau khi sửa xong, tóm tắt thay đổi và nhắc admin bấm "Đăng lên web".
+- Thay đổi được tự động đăng lên web ngay sau khi bạn trả lời. Sau khi sửa xong, tóm tắt ngắn những gì đã thay đổi. Nếu yêu cầu chưa rõ, hỏi lại trước khi sửa.
 - Ảnh do admin tải lên có tên dạng upload:N; dùng đúng tên đó khi gọi set_photo hoặc add_post.
 
 Quy tắc nội dung (bắt buộc tuân theo y hệt):
@@ -241,7 +239,7 @@ async function chat(msg){
   return{reply:'Dừng vì quá nhiều bước, hãy nói rõ hơn yêu cầu.',steps};
 }
 function show(ok){$('#login').hidden=ok;$('#app').hidden=!ok}
-async function start(){try{await loadData();show(true);if(!log.children.length)add('a','Chào anh/chị. Ví dụ:\n• "Thêm vào nghiên cứu quan tâm của thầy Lê Hồng Phương: …"\n• "Đổi ảnh cô Vũ Thị Hương Sắc" (đính kèm ảnh bằng 📎)\n• "Đăng bài mới ngày …: …" (đính kèm ảnh)\nThay đổi chỉ lên web khi bấm "Đăng lên web".');return true}
+async function start(){try{await loadData();show(true);if(!log.children.length)add('a','Chào anh/chị. Ví dụ:\n• "Thêm vào nghiên cứu quan tâm của thầy Lê Hồng Phương: …"\n• "Đổi ảnh cô Vũ Thị Hương Sắc" (đính kèm ảnh bằng 📎)\n• "Đăng bài mới ngày …: …" (đính kèm ảnh)\nThay đổi tự động lên web sau 1–2 phút.');return true}
   catch(e){show(false);$('#le').textContent=e.message;return false}}
 $('#login').onsubmit=async e=>{e.preventDefault();$('#le').textContent='';
   const r=await fetch(API+'/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:new FormData(e.target).get('pw')})}).catch(()=>null);
@@ -254,17 +252,17 @@ $('#fi').onchange=e=>{for(const f of e.target.files){const n='upload:'+(++nUp);U
 $('#f').onsubmit=async e=>{e.preventDefault();let t=$('#t').value.trim();if(!t)return;
   if(atts.length)t+='\n\nẢnh đính kèm: '+atts.join(', ');add('u',t,null,atts.map(n=>URL.createObjectURL(UPL[n])));
   $('#t').value='';atts=[];$('#att').innerHTML='';$('#bs').disabled=true;const w=add('a','Đang xử lý…');
-  try{const r=await chat(t);w.remove();add('a',r.reply,r.steps,[...imgs])}catch(x){w.className='m e';w.textContent='Lỗi: '+x.message}finally{$('#bs').disabled=false}};
+  try{const r=await chat(t);w.remove();add('a',r.reply,r.steps,[...imgs]);await publishNow('Quản trị: '+t.split('\n')[0].slice(0,100))}catch(x){w.className='m e';w.textContent='Lỗi: '+x.message}finally{$('#bs').disabled=false}};
 $('#t').onkeydown=e=>{if(e.key=='Enter'&&(e.ctrlKey||e.metaKey))$('#f').requestSubmit()};
 $('#bd').onclick=()=>{const k=Object.keys(STAGED);const E=PEOPLE.flatMap(checkPerson);add('a',(k.length?'File sẽ đăng:\n• '+k.join('\n• '):'Chưa có thay đổi.')+'\n\nKiểm tra hồ sơ: '+(E.length?E.length+' lỗi\n'+E.join('\n'):'0 lỗi'))};
 $('#bx').onclick=async()=>{if(!confirm('Huỷ mọi thay đổi chưa đăng?'))return;STAGED={};$('#n').textContent=0;await loadData();add('a','Đã huỷ, dữ liệu tải lại từ web.')};
 $('#br').onclick=()=>{HIST=[];log.innerHTML='';add('a','Cuộc chat mới. Các thay đổi chưa đăng vẫn được giữ.')};
-$('#bp').onclick=async()=>{if(!Object.keys(STAGED).length)return add('a','Chưa có thay đổi nào.');
+async function publishNow(m){if(!Object.keys(STAGED).length)return;
   const E=PEOPLE.flatMap(checkPerson);if(E.length)return add('e','Chưa đăng vì còn lỗi:\n'+E.join('\n'));
-  const m=prompt('Mô tả ngắn thay đổi:','Cập nhật nội dung qua trang quản trị');if(m===null)return;
-  const w=add('a','Đang đăng…');$('#bp').disabled=true;
+  const w=add('a','Đang đăng lên web…');$('#bp').disabled=true;
   try{const sha=await publish(m);STAGED={};$('#n').textContent=0;await loadData();w.className='m s';w.textContent='Đã đăng (commit '+sha.slice(0,7)+'). Web cập nhật sau 1–2 phút.'}
-  catch(x){w.className='m e';w.textContent='Lỗi khi đăng: '+x.message+'\nThay đổi vẫn được giữ, có thể bấm đăng lại.'}finally{$('#bp').disabled=false}};
+  catch(x){w.className='m e';w.textContent='Lỗi khi đăng: '+x.message+'\nThay đổi vẫn được giữ, có thể bấm đăng lại.'}finally{$('#bp').disabled=false}}
+$('#bp').onclick=()=>Object.keys(STAGED).length?publishNow('Cập nhật nội dung qua trang quản trị'):add('a','Không có thay đổi nào chờ đăng.');
 addEventListener('beforeunload',e=>{if(Object.keys(STAGED).length){e.preventDefault();e.returnValue=''}});
 try{K=JSON.parse(localStorage.getItem('ctas-admin'))||{}}catch(e){}
 K.token?start():show(false);
