@@ -60,7 +60,7 @@ async function loadData(){
   const [a,b,c]=await Promise.all([getFile('assets/people.js'),getFile('assets/news/data.js'),getFile('tools/content/CONTENT_RULES.md')]);
   let x=splitJS(a);PRE.people=x[0];PEOPLE=x[1];x=splitJS(b);PRE.posts=x[0];POSTS=x[1];RULES=c;
 }
-const stage=(path,content,b64)=>{STAGED[path]={content,b64};$('#n').textContent=Object.keys(STAGED).length};
+const stage=(path,content,b64,del)=>{STAGED[path]={content,b64,del};$('#n').textContent=Object.keys(STAGED).length};
 // Trang nào nạp file dữ liệu nào: chỉ đổi ?v= ở đúng các trang đó để trình duyệt tải bản mới
 const USES={'assets/people.js':['khoa.html','giang-vien.html'],
   'assets/news/data.js':'bai-viet cloud co-cau dao-tao dinh-huong du-an-sinh-vien ftullm giang-vien gioi-thieu hoi-thao index khoa khong-gian lms nganh nghien-cuu techlab tin-tuc tuyen-dung'.split(' ').map(x=>x+'.html')};
@@ -72,6 +72,7 @@ async function publish(msg,branch=BRANCH){
     for(const pg of pages){const s=files[pg]?files[pg].content:await getFile(pg,branch);
       const n=s.split(key+'?v=').map((x,i)=>i?x.replace(/^[0-9a-z]+/,v):x).join(key+'?v=');if(n!==s)files[pg]={content:n}}}
   const items=await Promise.all(Object.entries(files).map(async([path,f])=>{
+    if(f.del)return{path,mode:'100644',type:'blob',sha:null};
     const bl=await gh('/git/blobs',{method:'POST',body:JSON.stringify({content:f.content,encoding:f.b64?'base64':'utf-8'})});
     return{path,mode:'100644',type:'blob',sha:bl.sha}}));
   const t=await gh('/git/trees',{method:'POST',body:JSON.stringify({base_tree:cm.tree.sha,tree:items})});
@@ -172,6 +173,10 @@ const TOOLS=[
  ['update_person','Cập nhật hồ sơ. patch gồm id và các trường cần đổi (sec, en được gộp theo khoá; đặt giá trị null để xoá trường). is_new=true để tạo hồ sơ mới.',{patch:{type:'object'},is_new:{type:'boolean'}},['patch']],
  ['set_photo','Tạo ảnh chân dung 3:4 và ảnh tròn từ ảnh đã tải lên. face="cx,cy,w" (tỉ lệ 0–1: tâm mặt, độ rộng mặt) nếu cần căn lại.',{id:{type:'string'},upload:{type:'string'},face:{type:'string'}},['id','upload']],
  ['add_post','Thêm bài viết mới. post: {iso, t, te, c, html, he, ex, pe, src?}. images: danh sách upload:..., ảnh đầu là ảnh bìa.',{post:{type:'object'},images:{type:'array',items:{type:'string'}}},['post']],
+ ['list_posts','Danh sách bài viết mới nhất (id, ngày, tiêu đề). q: lọc theo chữ trong tiêu đề.',{q:{type:'string'}}],
+ ['show_post','Xem bài viết (thông tin + nội dung html/he)',{id:{type:'string'}},['id']],
+ ['update_post','Sửa bài đã đăng. patch gồm id và các trường cần đổi: iso, t, te, c, ex, pe, src, html, he.',{patch:{type:'object'}},['patch']],
+ ['delete_post','Xoá hẳn một bài viết khỏi web (kèm ảnh của bài).',{id:{type:'string'}},['id']],
  ['check','Kiểm tra toàn bộ hồ sơ theo quy tắc',{}],
 ].map(([name,description,properties,required])=>({type:'function',function:{name,description,parameters:{type:'object',properties,required:required||[]}}}));
 const imgs=[];
@@ -209,6 +214,29 @@ async function callTool(name,a){
     stage('assets/news/data.js',joinJS(PRE.posts,POSTS));stage('assets/news/body/'+id+'.json',JSON.stringify(body));
     return 'Đã thêm bài '+id+': bai-viet.html?id='+id;
   }
+  if(name=='list_posts'){const q=(a.q||'').toLowerCase();return POSTS.filter(p=>!q||(p.t+' '+p.te).toLowerCase().includes(q)).slice(0,30).map(p=>p.id+' | '+p.iso+' | '+p.t).join('\n')||'Không có bài nào khớp.'}
+  if(name=='show_post'||name=='update_post'){
+    const id=name=='show_post'?a.id:(a.patch||{}).id,i=POSTS.findIndex(p=>p.id==id);if(i<0)return 'Không có bài '+id+'. Gọi list_posts để xem id.';
+    const bp='assets/news/body/'+id+'.json';let body=null;try{body=JSON.parse(STAGED[bp]?STAGED[bp].content:await getFile(bp))}catch(e){}
+    if(name=='show_post')return JSON.stringify({...POSTS[i],body},null,1).slice(0,12000);
+    const pa=a.patch,post={...POSTS[i]};
+    for(const k of['iso','t','te','c','ex','pe','src'])if(k in pa)post[k]=typeof pa[k]=='string'&&k!='c'&&k!='iso'&&k!='src'?clean(pa[k],false):pa[k];
+    if(pa.iso)post.d=fmtD(pa.iso);
+    const nb=body?{...body}:null;if(('html' in pa||'he' in pa)&&!nb)return 'Bài này không có file nội dung riêng, không sửa được html/he.';
+    if(nb){if('html' in pa)nb.html=pa.html;if('he' in pa)nb.he=pa.he}
+    const E=checkPost(post,nb||{html:'<p>x</p>',he:'<p>x</p>',imgs:[]});if(E.length)return 'KHÔNG sửa vì còn lỗi, hãy sửa rồi gọi lại:\n'+E.join('\n');
+    POSTS[i]=post;if(pa.iso){POSTS.splice(i,1);const pos=POSTS.findIndex(p=>!p.feat&&p.iso<=post.iso);POSTS.splice(pos<0?POSTS.length:pos,0,post)}
+    stage('assets/news/data.js',joinJS(PRE.posts,POSTS));if(nb&&('html' in pa||'he' in pa))stage(bp,JSON.stringify(nb));
+    return 'Đã sửa bài '+id+': bai-viet.html?id='+id;
+  }
+  if(name=='delete_post'){
+    const i=POSTS.findIndex(p=>p.id==a.id);if(i<0)return 'Không có bài '+a.id+'. Gọi list_posts để xem id.';
+    const p=POSTS[i];if(p.feat)return 'Đây là bài ghim đầu trang, không xoá qua trang quản trị.';
+    POSTS.splice(i,1);stage('assets/news/data.js',joinJS(PRE.posts,POSTS));
+    if(/^n\d{10}$/.test(p.id)){const bp='assets/news/body/'+p.id+'.json';let body=null;try{body=JSON.parse(await getFile(bp))}catch(e){}
+      if(body){stage(bp,'',false,true);for(const im of body.imgs||[])stage(im,'',false,true)}if(p.th)stage(p.th,'',false,true)}
+    return 'Đã xoá bài '+p.id+' ('+p.t+').';
+  }
   return 'Không có công cụ '+name;
 }
 const SYSTEM=()=>`Bạn là trợ lý biên tập website CTAS (ctas.ftu.edu.vn). Bạn chỉ làm việc qua các công cụ được cấp. Hôm nay là ${new Date().toISOString().slice(0,10)}.
@@ -221,6 +249,8 @@ Nguyên tắc bắt buộc:
 - Không bịa thông tin. Thiếu thì hỏi lại admin.
 - Nếu công cụ trả về lỗi, đọc lỗi, sửa dữ liệu và gọi lại. Không được bỏ qua lỗi.
 - Thay đổi được tự động đăng lên web ngay sau khi bạn trả lời. Sau khi sửa xong, tóm tắt ngắn những gì đã thay đổi. Nếu yêu cầu chưa rõ, hỏi lại trước khi sửa.
+- Muốn sửa hoặc xoá bài đã đăng: gọi list_posts để tìm id, show_post để xem, rồi update_post hoặc delete_post. Trước khi xoá phải nêu rõ id và tiêu đề bài sẽ xoá; nếu có nhiều bài trùng tên thì giữ bài cũ nhất (id nhỏ nhất) và xoá bài sau, trừ khi admin nói khác.
+- Trước khi add_post, gọi list_posts với vài chữ trong tiêu đề; nếu đã có bài cùng tiêu đề thì KHÔNG thêm, báo admin.
 - Ảnh do admin tải lên có tên dạng upload:N; dùng đúng tên đó khi gọi set_photo hoặc add_post.
 
 Quy tắc nội dung (bắt buộc tuân theo y hệt):
@@ -266,7 +296,7 @@ $('#t').addEventListener('input',e=>{e.target.style.height='auto';e.target.style
 addEventListener('dragover',e=>{e.preventDefault();$('#f').classList.add('drag')});
 addEventListener('dragleave',e=>{if(!e.relatedTarget)$('#f').classList.remove('drag')});
 addEventListener('drop',e=>{e.preventDefault();$('#f').classList.remove('drag');attach(e.dataTransfer.files)});
-$('#f').onsubmit=async e=>{e.preventDefault();let t=$('#t').value.trim();if(!t)return;
+$('#f').onsubmit=async e=>{e.preventDefault();if($('#bs').disabled)return;let t=$('#t').value.trim();if(!t)return;
   if(atts.length)t+='\n\nẢnh đính kèm: '+atts.join(', ');add('u',t,null,atts.map(n=>URL.createObjectURL(UPL[n])));
   $('#t').value='';$('#t').style.height='auto';atts=[];$('#att').innerHTML='';$('#bs').disabled=true;const w=add('a','Đang xử lý…');
   try{const r=await chat(t);w.remove();add('a',r.reply,r.steps,[...imgs]);await publishNow('Quản trị: '+t.split('\n')[0].slice(0,100))}catch(x){w.className='m e';w.textContent='Lỗi: '+x.message}finally{$('#bs').disabled=false}};
