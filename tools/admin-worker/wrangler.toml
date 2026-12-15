@@ -7,3 +7,8 @@ REPO = "ftulabs/ctas-preview"
 LLM_URL = "https://swarm.ftds.online/api/chat/completions"
 LLM_MODEL = "Qwen3.8-27B"
 ORIGINS = "https://ctas.ftu.edu.vn"
+FB_SINCE = "2026-12-15"
+
+# Facebook watcher: mỗi 15 phút lấy bài mới của fanpage (cần secret FB_PAGE_ID, FB_PAGE_TOKEN)
+[triggers]
+crons = ["*/15 * * * *"]
