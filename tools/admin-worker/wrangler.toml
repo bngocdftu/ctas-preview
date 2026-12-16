@@ -11,4 +11,4 @@ FB_SINCE = "2026-12-15"
 
 # Facebook watcher: mỗi 15 phút lấy bài mới của fanpage (cần secret FB_PAGE_ID, FB_PAGE_TOKEN)
 [triggers]
-crons = ["*/15 * * * *"]
+crons = ["0 1,13 * * *"]

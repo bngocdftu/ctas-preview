@@ -1,3 +1,5 @@
 .DS_Store
 .agent-uploads/
 .wrangler/
+tools/agent/.venv/
+tools/agent/__pycache__/

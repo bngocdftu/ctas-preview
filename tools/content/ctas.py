@@ -458,6 +458,10 @@ def cmd_add_post(a):
         th = f'assets/news/thumb/{pid}.jpg'
         make_thumb(os.path.join(ROOT, imgs[0]), os.path.join(ROOT, th))
         post['th'] = th
+    # Cho phép bài viết chèn ảnh bằng ký hiệu IMG01, IMG02… vì lúc soạn chưa biết id bài.
+    for k, rel in enumerate(imgs, 1):
+        for lang in ('html', 'he'):
+            spec[lang] = (spec.get(lang) or '').replace(f'IMG{k:02d}', rel)
     body = {'html': spec['html'], 'he': spec['he'], 'imgs': imgs}
     json.dump(body, open(os.path.join(BODY, f'{pid}.json'), 'w', encoding='utf-8'), ensure_ascii=False)
     E = check_post(post, strict=True)
