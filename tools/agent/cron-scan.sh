@@ -1,0 +1,51 @@
+#!/bin/bash
+set -e
+cd ~/ctas-web
+export CTAS_LLM_URL=http://localhost:8082/v1/chat/completions
+export CTAS_LLM_MODEL=Qwen4-35B-A3B
+
+WORKER=https://ctas-admin.bason.workers.dev
+NOTIFY_KEY=${CTAS_NOTIFY_KEY:-}
+
+notify() {
+    if [ -n "$NOTIFY_KEY" ]; then
+        curl -sf -X POST "$WORKER/notify" \
+            -H 'Content-Type: application/json' \
+            -d "{\"key\":\"$NOTIFY_KEY\",\"message\":\"$1\"}" \
+            2>/dev/null || echo '[WARN] notify failed'
+    fi
+}
+
+# Pull mới nhất
+git pull origin main --ff-only 2>/dev/null || echo '[WARN] git pull failed, using local'
+
+# Scan
+set +e
+tools/agent/.venv/bin/python tools/agent/fb_watcher.py scan --no-push 2>&1
+SCAN_EXIT=$?
+set -e
+
+if [ $SCAN_EXIT -eq 2 ]; then
+    echo '[ALERT] Cookie Facebook het han!'
+    notify "Cookie Facebook het han! Can export lai cookie."
+    exit 2
+fi
+
+if [ $SCAN_EXIT -ne 0 ]; then
+    notify "Watcher loi exit $SCAN_EXIT. Kiem tra log tren ml."
+    exit $SCAN_EXIT
+fi
+
+# Push — thử lại 3 lần
+for attempt in 1 2 3; do
+    if git push origin main 2>/dev/null && git push bngocdftu main 2>/dev/null; then
+        echo "[OK] Pushed at $(date)"
+        exit 0
+    fi
+    echo "[WARN] Push attempt $attempt failed, retry in 30s..."
+    sleep 30
+done
+
+notify "Watcher scan OK nhung push loi sau 3 lan thu. Kiem tra network tren ml."
+echo "[ERROR] All push attempts failed at $(date)"
+exit 1

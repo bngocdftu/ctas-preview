@@ -23,6 +23,29 @@ export default {
     const out = (body, status = 200, h = {}) => new Response(body, { status, headers: { ...H, ...h } });
     const json = (o, s = 200) => out(JSON.stringify(o), s, { 'Content-Type': 'application/json' });
     if (req.method === 'OPTIONS') return out(null, 204);
+
+    // Nhận thông báo từ watcher (không cần auth/CORS, chỉ cần NOTIFY_KEY)
+    if (u.pathname === '/notify' && req.method === 'POST') {
+      const body = await req.json().catch(() => ({}));
+      if (!body.key || !env.NOTIFY_KEY || body.key !== env.NOTIFY_KEY)
+        return json({ error: 'invalid key' }, 403);
+      const msg = String(body.message || '').slice(0, 2000);
+      if (!msg) return json({ error: 'empty message' }, 400);
+      // Gửi email qua Resend API
+      if (env.RESEND_KEY) {
+        const to = env.NOTIFY_EMAIL || 'minh@viai.io';
+        const r = await fetch('https://api.resend.com/emails', {
+          method: 'POST', headers: { Authorization: 'Bearer ' + env.RESEND_KEY, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ from: 'CTAS Watcher <onboarding@resend.dev>', to, subject: '[CTAS] ' + msg.slice(0, 100),
+            text: msg + '\n\nGửi từ ctas-admin worker.' }),
+        });
+        const rj = await r.json().catch(() => ({}));
+        return json({ ok: r.ok, email: rj });
+      }
+      console.log('[NOTIFY]', msg);
+      return json({ ok: true, note: 'logged (RESEND_KEY chưa cấu hình — chưa gửi email)' });
+    }
+
     if (!H['Access-Control-Allow-Origin']) return json({ error: 'origin' }, 403);
 
     if (u.pathname === '/login' && req.method === 'POST') {
