@@ -321,7 +321,11 @@ def main():
     if a.no_push:
         log('    (không push theo yêu cầu)')
         return 0
-    for remote in ('origin', 'ftulabs'):
+    remotes = git('remote').stdout.strip().split('\n')
+    for remote in remotes:
+        remote = remote.strip()
+        if not remote:
+            continue
         p = git('push', remote, 'main', check=False)
         log(f'    push {remote}: {"ok" if p.returncode == 0 else p.stderr.strip()[:200]}')
     return 0
