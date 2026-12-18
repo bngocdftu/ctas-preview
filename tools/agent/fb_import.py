@@ -208,23 +208,47 @@ def ask_llm(raw, n):
     return json.loads(m.group(0))
 
 
+def _fix_img_tokens(text, n):
+    """Sửa token IMG: giữ lần xuất hiện đầu tiên, xoá các lần sau; thêm nếu thiếu."""
+    for k in range(1, n + 1):
+        tok = f'IMG{k:02d}'
+        count = text.count(tok)
+        if count > 1:
+            first = text.index(tok) + len(tok)
+            text = text[:first] + text[first:].replace(tok, '')
+        elif count == 0:
+            insert = f'<figure><img src="{tok}" alt=""></figure>'
+            last_p = text.rfind('</p>')
+            if last_p > 0:
+                text = text[:last_p] + insert + '\n' + text[last_p:]
+            else:
+                text += '\n' + insert
+    return text
+
+
 def check_spec(spec, n):
     E = []
-    for k in ('t', 'te', 'c', 'ex', 'pe', 'html', 'he'):
+    for k in ('t', 'te', 'c', 'ex', 'html', 'he'):
         if not (spec.get(k) or '').strip():
             E.append(f'thiếu "{k}"')
+    if not (spec.get('pe') or '').strip():
+        spec['pe'] = spec.get('ex', '')[:220]
     if spec.get('c') not in CATS:
         E.append(f'c="{spec.get("c")}" không nằm trong {CATS}')
     if len(spec.get('t', '')) > 150:
         E.append('tiêu đề quá 150 ký tự')
     if len(spec.get('ex', '')) > 220:
         spec['ex'] = spec['ex'][:217].rsplit(' ', 1)[0] + '...'
+    for lang in ('html', 'he'):
+        spec[lang] = _fix_img_tokens(spec.get(lang, ''), n)
+    img_ok = True
     for k in range(1, n + 1):
         tok = f'IMG{k:02d}'
         for lang in ('html', 'he'):
             if spec.get(lang, '').count(tok) != 1:
                 E.append(f'{lang}: {tok} phải xuất hiện đúng 1 lần '
                          f'(đang là {spec.get(lang, "").count(tok)})')
+                img_ok = False
     tail = spec.get('html', '')[-400:]
     if n >= 3 and tail.count('<figure') >= n:
         E.append('ảnh bị dồn hết xuống cuối bài')
