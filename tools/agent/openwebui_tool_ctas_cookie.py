@@ -13,15 +13,15 @@ from pydantic import BaseModel, Field
 class Tools:
     class Valves(BaseModel):
         VENV_PYTHON: str = Field(
-            default="/home/ngocminh/ctas-web/tools/agent/.venv/bin/python",
+            default="/home/dinhngoc/ctas-web/tools/agent/.venv/bin/python",
             description="Đường dẫn Python venv trên ml",
         )
         REPO_DIR: str = Field(
-            default="/home/ngocminh/ctas-web",
+            default="/home/dinhngoc/ctas-web",
             description="Thư mục repo ctas-web trên ml",
         )
         CRON_SCRIPT: str = Field(
-            default="/home/ngocminh/ctas-web/tools/agent/cron-scan.sh",
+            default="/home/dinhngoc/ctas-web/tools/agent/cron-scan.sh",
             description="Đường dẫn cron-scan.sh",
         )
 
