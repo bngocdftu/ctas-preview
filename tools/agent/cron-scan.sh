@@ -20,6 +20,22 @@ notify() {
 # Pull mới nhất
 git pull origin main --ff-only 2>/dev/null || echo '[WARN] git pull failed, using local'
 
+# Refresh cookie trước khi scan
+set +e
+tools/agent/.venv/bin/python tools/agent/cookie_refresh.py refresh 2>&1
+REFRESH_EXIT=$?
+set -e
+
+if [ $REFRESH_EXIT -eq 2 ]; then
+    echo '[ALERT] Cookie Facebook het han! Can dang nhap lai.'
+    notify "Cookie Facebook het han! Dang nhap lai: ssh ml, Xvfb :99 &, DISPLAY=:99 python3 ~/ctas-web/tools/agent/cookie_refresh.py login"
+    exit 2
+fi
+
+if [ $REFRESH_EXIT -ne 0 ]; then
+    echo '[WARN] Cookie refresh loi, thu scan voi cookie cu...'
+fi
+
 # Scan
 set +e
 tools/agent/.venv/bin/python tools/agent/fb_watcher.py scan --no-push 2>&1
@@ -28,7 +44,7 @@ set -e
 
 if [ $SCAN_EXIT -eq 2 ]; then
     echo '[ALERT] Cookie Facebook het han!'
-    notify "Cookie Facebook het han! Can export lai cookie."
+    notify "Cookie Facebook het han! Dang nhap lai: ssh ml, Xvfb :99 &, DISPLAY=:99 python3 ~/ctas-web/tools/agent/cookie_refresh.py login"
     exit 2
 fi
 
