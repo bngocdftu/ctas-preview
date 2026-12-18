@@ -1,4 +1,5 @@
 #!/bin/bash
+source ~/.bashrc 2>/dev/null || true
 set -e
 cd ~/ctas-web
 export CTAS_LLM_URL=http://localhost:8082/v1/chat/completions
