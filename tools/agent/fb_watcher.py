@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Watcher: quét fanpage Facebook CTAS.FTU định kỳ, tự nhập bài mới vào web.
 
-Lần đầu — đăng nhập thủ công (trình duyệt có giao diện):
-    .venv/bin/python fb_watcher.py login
+Export cookie từ Chrome (cần pycookiecheat):
+    .venv/bin/python fb_watcher.py refresh-cookies
 
 Quét bài mới (chạy tay hoặc cron/launchd):
     .venv/bin/python fb_watcher.py scan
@@ -17,7 +17,8 @@ Tuỳ chọn scan:
     --max-imgs N     số ảnh tối đa mỗi bài (mặc định 8)
     --limit N        nhập tối đa N bài mới mỗi lần quét (mặc định 3)
 
-Cookie Facebook lưu ở cookies.json. Khi hết hạn, chạy "login" lại.
+Cookie Facebook lưu ở cookies.json, export từ Chrome qua pycookiecheat.
+Mỗi lần scan, cron nên chạy refresh-cookies trước để cookie luôn mới.
 """
 import argparse
 import datetime
@@ -31,7 +32,7 @@ import time
 import urllib.parse
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-FANPAGE_MBASIC = 'https://mbasic.facebook.com/CTAS.FTU'
+FANPAGE_URL = 'https://www.facebook.com/CTAS.FTU'
 DEFAULT_PROFILE = os.path.expanduser('~/.ctas-fb-session')
 UA = ('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 '
       '(KHTML, like Gecko) Chrome/156.0 Safari/537.36')
@@ -99,68 +100,85 @@ def normalize_fb(url):
     return urllib.parse.urlunsplit(('https', 'www.facebook.com', u.path, query, ''))
 
 
-# ──── login ────
+# ──── refresh-cookies ────
 
-def cmd_login(args):
-    """Mở Chrome để đăng nhập Facebook thủ công; lưu cookie sau khi đóng."""
-    from playwright.sync_api import sync_playwright
+def cmd_refresh(args):
+    """Export cookie Facebook từ Chrome (pycookiecheat) — không cần mở trình duyệt."""
     profile = args.profile
     os.makedirs(profile, exist_ok=True)
+    chrome_profile = args.chrome_profile
 
-    log('Mở Chrome — đăng nhập Facebook trong cửa sổ trình duyệt.')
-    log('Đăng nhập xong, BẤM NÚT X để đóng cửa sổ — cookie sẽ tự động lưu.')
+    try:
+        import pycookiecheat
+    except ImportError:
+        sys.exit('Cần cài pycookiecheat:\n  pip install pycookiecheat')
 
-    with sync_playwright() as p:
-        browser = p.chromium.launch(
-            channel='chrome',
-            headless=False,
-            args=['--disable-blink-features=AutomationControlled'],
-        )
-        ctx = browser.new_context(
-            viewport={'width': 1280, 'height': 900},
-            locale='vi-VN',
-            user_agent=UA,
-        )
-        page = ctx.new_page()
-        page.goto('https://www.facebook.com', wait_until='domcontentloaded')
-        log('Trình duyệt đã mở. Đăng nhập rồi đóng cửa sổ.')
+    cookie_db = os.path.expanduser(
+        f'~/Library/Application Support/Google/Chrome/{chrome_profile}/Cookies')
+    if not os.path.exists(cookie_db):
+        sys.exit(f'Không tìm thấy cookie DB: {cookie_db}')
 
-        try:
-            page.wait_for_event('close', timeout=600000)
-        except Exception:
-            pass
+    httponly_names = {'xs', 'datr', 'sb', 'fr', 'ps_l', 'ps_n'}
+    raw = pycookiecheat.chrome_cookies(
+        'https://www.facebook.com', cookie_file=cookie_db, as_cookies=True)
 
-        cookies = ctx.cookies()
-        save_cookies(profile, cookies)
-        log(f'Đã lưu {len(cookies)} cookie vào {cookies_path(profile)}')
+    out = []
+    for c in raw:
+        out.append({
+            'name': c.name, 'value': c.value,
+            'domain': c.host_key, 'path': c.path,
+            'secure': bool(c.is_secure),
+            'httpOnly': c.name in httponly_names,
+        })
 
-        fb = [c for c in cookies if 'facebook.com' in c.get('domain', '')]
-        log(f'  Trong đó {len(fb)} cookie facebook.com')
+    save_cookies(profile, out)
+    names = [c['name'] for c in out]
+    log(f'Đã export {len(out)} cookie: {", ".join(names)}')
 
-        ctx.close()
-        browser.close()
-
-    log('Xong. Giờ chạy "scan" để quét bài mới.')
+    has_session = any(c['name'] in ('c_user', 'xs') for c in out)
+    if not has_session:
+        log('CẢNH BÁO: Không tìm thấy c_user hoặc xs — có thể chưa đăng nhập Facebook.')
+        return 1
     return 0
 
 
 # ──── scan ────
 
-def _extract_mbasic_posts(raw_html):
-    """Trích link bài viết từ HTML của mbasic.facebook.com."""
+def _extract_www_posts(raw_html):
+    """Trích link bài viết CTAS.FTU từ HTML của www.facebook.com."""
     urls = set()
+    for m in re.finditer(r'/CTAS\.FTU/posts/(pfbid\w+)', raw_html):
+        urls.add(f'https://www.facebook.com/CTAS.FTU/posts/{m.group(1)}')
     for m in re.finditer(r'href="(/CTAS\.FTU/posts/[^"]+)"', raw_html):
-        urls.add('https://www.facebook.com' + htmllib.unescape(m.group(1)))
-    for m in re.finditer(r'href="(/story\.php\?[^"]*id=\d+[^"]*)"', raw_html):
-        urls.add('https://www.facebook.com' + htmllib.unescape(m.group(1)))
-    for m in re.finditer(r'href="(/permalink\.php\?[^"]*story_fbid=[^"]+)"', raw_html):
         urls.add('https://www.facebook.com' + htmllib.unescape(m.group(1)))
     return list(urls)
 
 
+def _fetch_fanpage(cookie_str):
+    """GET www.facebook.com/CTAS.FTU bằng urllib, trả về (html, final_url)."""
+    import urllib.request
+    headers = {
+        'Cookie': cookie_str,
+        'User-Agent': UA,
+        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        'Accept-Language': 'vi-VN,vi;q=0.9,en;q=0.8',
+        'Accept-Encoding': 'identity',
+        'sec-ch-ua': '"Chromium";v="131", "Not_A Brand";v="24"',
+        'sec-ch-ua-mobile': '?0',
+        'sec-ch-ua-platform': '"macOS"',
+        'sec-fetch-dest': 'document',
+        'sec-fetch-mode': 'navigate',
+        'sec-fetch-site': 'none',
+        'sec-fetch-user': '?1',
+        'upgrade-insecure-requests': '1',
+    }
+    req = urllib.request.Request(FANPAGE_URL, headers=headers)
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return r.read().decode('utf-8', errors='replace'), r.url
+
+
 def cmd_scan(args):
-    """Quét fanpage qua mbasic (nhẹ), tìm bài mới, nhập từng bài vào web."""
-    from playwright.sync_api import sync_playwright
+    """Quét fanpage qua mbasic (urllib, nhẹ), tìm bài mới, nhập từng bài vào web."""
     profile = args.profile
     cookies = load_cookies(profile)
     if not cookies:
@@ -171,72 +189,35 @@ def cmd_scan(args):
     known = known_sources()
     all_known = seen | known
 
-    log(f'Quét {FANPAGE_MBASIC} …')
+    log(f'Quét {FANPAGE_URL} …')
     log(f'  Đã biết: {len(known)} bài trên web, {len(seen)} link đã quét')
     new_urls = []
 
-    with sync_playwright() as p:
-        browser = p.chromium.launch(
-            channel='chrome',
-            headless=True,
-            args=['--disable-blink-features=AutomationControlled'],
-        )
-        ctx = browser.new_context(
-            viewport={'width': 1280, 'height': 2400},
-            locale='vi-VN',
-            user_agent=UA,
-        )
-        ctx.add_cookies(cookies)
-        try:
-            page = ctx.new_page()
-            log('  Đang tải trang…')
-            page.goto(FANPAGE_MBASIC, wait_until='load', timeout=30000)
-            final_url = page.url
-            log(f'  URL: {final_url}')
+    cookie_str = '; '.join(f'{c["name"]}={c["value"]}' for c in cookies)
+    try:
+        raw_html, final_url = _fetch_fanpage(cookie_str)
+    except Exception as e:
+        log(f'  Lỗi tải trang: {e}')
+        return 1
 
-            if '/login' in final_url or '/checkpoint' in final_url:
-                log('Cookie hết hạn — cần chạy "login" lại.')
-                ctx.close()
-                browser.close()
-                return 2
+    log(f'  URL: {final_url} ({len(raw_html)} bytes)')
 
-            has_login = page.query_selector('input[name="email"], input[name="pass"]')
-            if has_login:
-                log('Cookie hết hạn — cần chạy "login" lại.')
-                ctx.close()
-                browser.close()
-                return 2
+    if '/login' in final_url or '/checkpoint' in final_url:
+        log('Cookie hết hạn — cần export lại cookie từ Chrome.')
+        return 2
 
-            log('  Đã đăng nhập, trích link bài…')
-            raw_html = page.content()
-            hrefs = _extract_mbasic_posts(raw_html)
-            log(f'  Trang 1: {len(hrefs)} link')
+    if 'name="email"' in raw_html and 'name="pass"' in raw_html:
+        log('Cookie hết hạn — cần export lại cookie từ Chrome.')
+        return 2
 
-            see_more = page.query_selector(
-                'a[href*="/CTAS.FTU"][href*="sectionLoadingID"],'
-                'a[href*="/CTAS.FTU"][href*="cursor"]'
-            )
-            if see_more:
-                try:
-                    see_more.click(timeout=10000)
-                    page.wait_for_load_state('load', timeout=15000)
-                    raw2 = page.content()
-                    h2 = _extract_mbasic_posts(raw2)
-                    hrefs.extend(h2)
-                    log(f'  Trang 2: thêm {len(h2)} link')
-                except Exception as e:
-                    log(f'  Không tải thêm: {e}')
+    hrefs = _extract_www_posts(raw_html)
+    log(f'  Tìm thấy {len(hrefs)} link bài viết')
 
-            log(f'  Tổng: {len(hrefs)} link bài viết')
-
-            for href in hrefs:
-                norm = normalize_fb(href)
-                if norm not in all_known:
-                    new_urls.append(norm)
-                    all_known.add(norm)
-        finally:
-            ctx.close()
-            browser.close()
+    for href in hrefs:
+        norm = normalize_fb(href)
+        if norm not in all_known:
+            new_urls.append(norm)
+            all_known.add(norm)
 
     unique = list(dict.fromkeys(new_urls))
     log(f'  → {len(unique)} bài chưa nhập')
@@ -300,7 +281,10 @@ def main():
                     help=f'thư mục lưu dữ liệu (mặc định {DEFAULT_PROFILE})')
     sub = ap.add_subparsers(dest='cmd', required=True)
 
-    sub.add_parser('login', help='Mở trình duyệt để đăng nhập Facebook thủ công')
+    r = sub.add_parser('refresh-cookies',
+                       help='Export cookie Facebook từ Chrome (pycookiecheat)')
+    r.add_argument('--chrome-profile', default='Profile 7',
+                   help='Chrome profile chứa phiên Facebook (mặc định "Profile 7")')
 
     s = sub.add_parser('scan', help='Quét bài mới từ fanpage và nhập vào web')
     s.add_argument('--dry-run', action='store_true', help='chỉ liệt kê, không nhập')
@@ -315,8 +299,8 @@ def main():
     os.makedirs(args.profile, exist_ok=True)
     LOG_FILE = os.path.join(args.profile, 'watcher.log')
 
-    if args.cmd == 'login':
-        return cmd_login(args)
+    if args.cmd == 'refresh-cookies':
+        return cmd_refresh(args)
     elif args.cmd == 'scan':
         return cmd_scan(args)
 

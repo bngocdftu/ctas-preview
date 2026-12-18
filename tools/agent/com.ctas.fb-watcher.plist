@@ -8,9 +8,9 @@
 
     <key>ProgramArguments</key>
     <array>
-        <string>/Users/dinhngoc/webctas/tools/agent/.venv/bin/python</string>
-        <string>/Users/dinhngoc/webctas/tools/agent/fb_watcher.py</string>
-        <string>scan</string>
+        <string>/bin/bash</string>
+        <string>-c</string>
+        <string>/Users/dinhngoc/webctas/tools/agent/.venv/bin/python /Users/dinhngoc/webctas/tools/agent/fb_watcher.py refresh-cookies &amp;&amp; /Users/dinhngoc/webctas/tools/agent/.venv/bin/python /Users/dinhngoc/webctas/tools/agent/fb_watcher.py scan</string>
     </array>
 
     <key>WorkingDirectory</key>
