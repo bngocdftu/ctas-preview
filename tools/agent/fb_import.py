@@ -255,6 +255,60 @@ def check_spec(spec, n):
     return E
 
 
+# ---------- chống trùng ----------
+def _tokenize(text):
+    return set(re.findall(r'[\w]+', text.lower()))
+
+
+def _is_duplicate(title, raw_text):
+    """So sánh tiêu đề + nội dung với bài đã có trên web."""
+    path = os.path.join(ROOT, 'assets/news/data.js')
+    txt = open(path, encoding='utf-8').read()
+    m = re.search(r'\[.*\]', txt, re.S)
+    if not m:
+        return False
+    posts = json.loads(m.group(0))
+    title_tokens = _tokenize(title)
+    raw_tokens = _tokenize(raw_text[:2000])
+    for p in posts:
+        pt = _tokenize(p.get('t', ''))
+        if not pt:
+            continue
+        overlap = len(title_tokens & pt) / max(len(title_tokens | pt), 1)
+        if overlap > 0.6:
+            return True
+        pex = _tokenize(p.get('ex', ''))
+        if pex and raw_tokens:
+            ex_overlap = len(raw_tokens & pex) / max(len(pex), 1)
+            if ex_overlap > 0.7:
+                return True
+    return False
+
+
+# ---------- sort + cache bust ----------
+def _sort_and_bust():
+    """Sort data.js mới nhất lên đầu, cập nhật cache bust trong HTML."""
+    path = os.path.join(ROOT, 'assets/news/data.js')
+    txt = open(path, encoding='utf-8').read()
+    m = re.search(r'\[.*\]', txt, re.S)
+    if not m:
+        return
+    posts = json.loads(m.group(0))
+    posts.sort(key=lambda p: p.get('iso', ''), reverse=True)
+    arr = json.dumps(posts, ensure_ascii=False, separators=(',', ':'))
+    with open(path, 'w', encoding='utf-8') as f:
+        f.write(f'window.POSTS={arr}')
+    stamp = datetime.datetime.now().strftime('%Y%m%d%H%M')
+    for fn in os.listdir(ROOT):
+        if fn.endswith('.html'):
+            fp = os.path.join(ROOT, fn)
+            h = open(fp, encoding='utf-8').read()
+            h2 = re.sub(r'data\.js\?v=\d+', f'data.js?v={stamp}', h)
+            if h2 != h:
+                with open(fp, 'w', encoding='utf-8') as f:
+                    f.write(h2)
+
+
 # ---------- ghi vào web ----------
 def git(*a, check=True):
     return subprocess.run(['git', *a], cwd=ROOT, text=True, capture_output=True, check=check)
@@ -292,6 +346,10 @@ def main():
     spec['iso'] = iso
     spec['src'] = url
 
+    if _is_duplicate(spec['t'], raw):
+        log('⚠ Bài trùng với bài đã có trên web — bỏ qua.')
+        return 0
+
     if a.dry_run:
         print(json.dumps(spec, ensure_ascii=False, indent=2))
         print(f'\n(thử nghiệm, chưa ghi gì; ảnh ở {tmp})')
@@ -307,6 +365,8 @@ def main():
     print(r.stdout + r.stderr)
     if r.returncode:
         return r.returncode
+
+    _sort_and_bust()
 
     log('5/5 Commit…')
     after = {l[3:] for l in git('status', '--porcelain').stdout.splitlines()}

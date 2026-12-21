@@ -53,10 +53,17 @@ if [ $SCAN_EXIT -ne 0 ]; then
     exit $SCAN_EXIT
 fi
 
-# Push — thử lại 3 lần
+# Push tới tất cả remote — thử lại 3 lần
+REMOTES=$(git remote)
 for attempt in 1 2 3; do
-    if git push origin main 2>/dev/null && git push bngocdftu main 2>/dev/null; then
-        echo "[OK] Pushed at $(date)"
+    ALL_OK=true
+    for remote in $REMOTES; do
+        if ! git push "$remote" main 2>/dev/null; then
+            ALL_OK=false
+        fi
+    done
+    if $ALL_OK; then
+        echo "[OK] Pushed all remotes at $(date)"
         exit 0
     fi
     echo "[WARN] Push attempt $attempt failed, retry in 30s..."
