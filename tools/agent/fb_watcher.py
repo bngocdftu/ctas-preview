@@ -147,16 +147,23 @@ def cmd_refresh(args):
 def _extract_www_posts(raw_html):
     """Trích link bài viết CTAS.FTU từ HTML của www.facebook.com."""
     urls = set()
+    seen_ids = set()
     for m in re.finditer(r'/CTAS\.FTU/posts/(pfbid\w+)', raw_html):
-        urls.add(f'https://www.facebook.com/CTAS.FTU/posts/{m.group(1)}')
+        pid = m.group(1)
+        urls.add(f'https://www.facebook.com/CTAS.FTU/posts/{pid}')
+        seen_ids.add(pid)
     for m in re.finditer(r'href="(/CTAS\.FTU/posts/[^"]+)"', raw_html):
         urls.add('https://www.facebook.com' + htmllib.unescape(m.group(1)))
-    seen_pfbids = {u.split('/')[-1].split('?')[0] for u in urls}
     for m in re.finditer(r'pfbid\w{30,}', raw_html):
         pfbid = m.group(0)
-        if pfbid not in seen_pfbids:
+        if pfbid not in seen_ids:
             urls.add(f'https://www.facebook.com/CTAS.FTU/posts/{pfbid}')
-            seen_pfbids.add(pfbid)
+            seen_ids.add(pfbid)
+    for m in re.finditer(r'"post_id"\s*:\s*"(\d{15,})"', raw_html):
+        nid = m.group(1)
+        if nid not in seen_ids:
+            urls.add(f'https://www.facebook.com/CTAS.FTU/posts/{nid}')
+            seen_ids.add(nid)
     return list(urls)
 
 
@@ -164,12 +171,15 @@ PLAYWRIGHT_PROFILE = os.path.join(DEFAULT_PROFILE, 'playwright-profile')
 
 
 def _fetch_fanpage_playwright():
-    """Dùng Playwright persistent context để load fanpage, scroll lấy nhiều bài."""
+    """Dùng Playwright persistent context để load fanpage, scroll lấy nhiều bài.
+    Load trang 2 lần vì Facebook render bài khác nhau mỗi lần."""
     from playwright.sync_api import sync_playwright
 
     if not os.path.exists(PLAYWRIGHT_PROFILE):
         raise RuntimeError('Chưa có Playwright profile. Chạy cookie_refresh.py seed trước.')
 
+    all_html_parts = []
+    final_url = ''
     with sync_playwright() as p:
         ctx = p.chromium.launch_persistent_context(
             PLAYWRIGHT_PROFILE,
@@ -180,22 +190,27 @@ def _fetch_fanpage_playwright():
             args=['--disable-blink-features=AutomationControlled',
                   '--no-sandbox'],
         )
-        page = ctx.pages[0] if ctx.pages else ctx.new_page()
-        page.goto(FANPAGE_URL, wait_until='domcontentloaded', timeout=30_000)
-        time.sleep(3)
+        for attempt in range(2):
+            page = ctx.pages[0] if ctx.pages else ctx.new_page()
+            page.goto(FANPAGE_URL, wait_until='domcontentloaded', timeout=30_000)
+            time.sleep(4)
 
-        final_url = page.url
-        if '/login' in final_url or '/checkpoint' in final_url:
-            ctx.close()
-            return '', final_url
+            final_url = page.url
+            if '/login' in final_url or '/checkpoint' in final_url:
+                ctx.close()
+                return '', final_url
 
-        for i in range(5):
-            page.evaluate('window.scrollTo(0, document.body.scrollHeight)')
-            time.sleep(2)
+            for i in range(8):
+                page.evaluate('window.scrollTo(0, document.body.scrollHeight)')
+                time.sleep(2)
 
-        html = page.content()
+            all_html_parts.append(page.content())
+            if attempt == 0:
+                page.goto('about:blank', wait_until='domcontentloaded', timeout=10_000)
+                time.sleep(1)
+
         ctx.close()
-        return html, final_url
+    return '\n'.join(all_html_parts), final_url
 
 
 def _fetch_fanpage(cookie_str):
