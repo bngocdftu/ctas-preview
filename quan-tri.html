@@ -21,6 +21,7 @@ textarea{flex:1;font:inherit;padding:8px;border:0;outline:0;resize:none;min-heig
 #att{display:flex;gap:10px;flex-wrap:wrap;padding:4px 4px 8px}#att:empty{display:none}
 .th{position:relative;width:110px;height:110px;border-radius:16px;overflow:hidden;background:#e7e5e4;flex:none}
 .th img{width:100%;height:100%;object-fit:cover;display:block}
+.th.doc{width:auto;max-width:260px;padding:0 40px 0 14px;display:flex;align-items:center;font-size:13px;background:#f5f5f4;border:1px solid #e7e5e4}.th.doc span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .th button{position:absolute;top:6px;right:6px;width:26px;height:26px;padding:0;border-radius:50%;background:#0009;color:#fff;font-size:15px;line-height:26px;opacity:0;transition:opacity .15s}
 .th:hover button{opacity:1}@media(hover:none){.th button{opacity:1}}
 #ba{border-radius:50%;width:40px;height:40px;padding:0}#bs{border-radius:20px}
@@ -37,14 +38,14 @@ textarea{flex:1;font:inherit;padding:8px;border:0;outline:0;resize:none;min-heig
 <header><b>CTAS · Quản trị nội dung</b>
 <button id="bd">Thay đổi<span id="n">0</span></button><button id="bx">Huỷ thay đổi</button><button id="br">Chat mới</button><button class="p" id="bp" title="Đăng lại nếu lần trước lỗi">Đăng lại</button><button id="bo" title="Đăng xuất">⎋</button></header>
 <div id="log"></div>
-<form id="f"><div class="box"><div id="att"></div><div class="row"><button type="button" id="ba" title="Đính kèm ảnh (hoặc dán/kéo thả ảnh)">📎</button><input type="file" accept="image/*" multiple hidden id="fi">
+<form id="f"><div class="box"><div id="att"></div><div class="row"><button type="button" id="ba" title="Đính kèm ảnh, file Word (.docx) hoặc PDF (hoặc dán/kéo thả)">📎</button><input type="file" accept="image/*,.docx,.pdf" multiple hidden id="fi">
 <textarea id="t" rows="1" placeholder="Nhập yêu cầu… (Ctrl/⌘+Enter để gửi)"></textarea><button class="p" id="bs">Gửi</button></div></div></form>
 </div>
 <script>
 'use strict';
 const API='https://ctas-admin.bason.workers.dev',BRANCH='main';
 const $=s=>document.querySelector(s),log=$('#log');
-let K={},RULES='',PEOPLE=null,POSTS=null,PRE={},STAGED={},UPL={},HIST=[],atts=[],nUp=0;
+let K={},RULES='',PEOPLE=null,POSTS=null,PRE={},STAGED={},UPL={},DOCS={},HIST=[],atts=[],nUp=0;
 
 /* ================= GitHub ================= */
 async function gh(path,opt={}){
@@ -166,13 +167,72 @@ async function saveCover(blob){const img=await loadImg(blob),s=Math.min(1,1600/M
 function thumb(img){const W=img.naturalWidth,H=img.naturalHeight,r=560/448;let w=W,h=W/r;if(h>H){h=H;w=H*r}
   return draw(img,(W-w)/2,Math.max(0,Math.min(H-h,(H-h)*.4)),w,h,560,448,.85)}
 
+/* ================= Đọc file Word / PDF thành nội dung bài ================= */
+const loadScript=u=>new Promise((ok,no)=>{const e=document.createElement('script');e.src=u;e.onload=ok;e.onerror=()=>no(new Error('Không tải được '+u));document.head.appendChild(e)});
+const newUpload=blob=>{const n='upload:'+(++nUp);UPL[n]=blob;return n};
+// Chỉ giữ thẻ/thuộc tính được phép; ảnh giữ đúng vị trí dưới dạng <img src="upload:N">
+function sanitize(html){
+  const d=new DOMParser().parseFromString('<body>'+html,'text/html'),MAP={h1:'h2',h4:'h3',h5:'h3',h6:'h3',b:'strong',i:'em'};
+  const walk=el=>{for(const c of[...el.children]){walk(c);let t=c.tagName.toLowerCase();
+    if(MAP[t]){const n=d.createElement(MAP[t]);n.append(...c.childNodes);c.replaceWith(n);continue}
+    if(!TAGS.has(t)||(t=='a'&&!c.getAttribute('href'))){c.replaceWith(...c.childNodes);continue}
+    for(const a of[...c.attributes])if(!((t=='a'&&a.name=='href')||(t=='img'&&(a.name=='src'||a.name=='alt'))||((t=='td'||t=='th')&&/^(col|row)span$/.test(a.name))))c.removeAttribute(a.name);
+    if(t=='a'&&/^https?:/.test(c.getAttribute('href'))){c.target='_blank';c.rel='noopener'}
+    if(t=='img')c.alt=''}};
+  walk(d.body);
+  for(const p of[...d.body.querySelectorAll('p,h2,h3,li')])if(!p.textContent.trim()&&!p.querySelector('img'))p.remove();
+  return d.body.innerHTML.replace(/&nbsp;/g,' ');
+}
+async function docxToHtml(file){
+  if(!window.mammoth)await loadScript('https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js');
+  const imgs=[];
+  const r=await mammoth.convertToHtml({arrayBuffer:await file.arrayBuffer()},{convertImage:mammoth.images.imgElement(async im=>{
+    const b=new Blob([await im.read()],{type:im.contentType});const n=newUpload(b);imgs.push(n);return{src:n}})});
+  return{html:sanitize(r.value),imgs};
+}
+async function pdfToHtml(file){
+  const pj=await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs');
+  pj.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
+  const pdf=await pj.getDocument({data:await file.arrayBuffer()}).promise,out=[],imgs=[],esc=x=>x.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'})[c]);
+  const mul=(a,b)=>[a[0]*b[0]+a[2]*b[1],a[1]*b[0]+a[3]*b[1],a[0]*b[2]+a[2]*b[3],a[1]*b[2]+a[3]*b[3],a[0]*b[4]+a[2]*b[5]+a[4],a[1]*b[4]+a[3]*b[5]+a[5]];
+  for(let pg=1;pg<=pdf.numPages;pg++){
+    const page=await pdf.getPage(pg),items=[];
+    // chữ: gom thành dòng, rồi thành đoạn theo khoảng cách dòng
+    const tc=await page.getTextContent(),lines=[];
+    for(const it of tc.items){if(!it.str)continue;const y=it.transform[5],h=Math.abs(it.transform[3])||it.height||10;
+      const L=lines.find(l=>Math.abs(l.y-y)<h*.5);L?L.parts.push([it.transform[4],it.str]):lines.push({y,h,parts:[[it.transform[4],it.str]]})}
+    lines.sort((a,b)=>b.y-a.y);const hs=lines.map(l=>l.h).sort((a,b)=>a-b),med=hs[hs.length>>1]||10;
+    let para=null;
+    for(const l of lines){const txt=l.parts.sort((a,b)=>a[0]-b[0]).map(p=>p[1]).join('').replace(/\s+/g,' ').trim();if(!txt)continue;
+      const head=l.h>med*1.25;
+      if(para&&!head&&!para.head&&para.lastY-l.y<l.h*1.8){para.text+=(para.text.endsWith('-')?'':' ')+txt;para.lastY=l.y}
+      else{para={y:l.y,lastY:l.y,head,text:txt};items.push(para)}}
+    // ảnh: theo dõi ma trận biến đổi để biết ảnh nằm ở độ cao nào trên trang
+    const ops=await page.getOperatorList(),O=pj.OPS;let ctm=[1,0,0,1,0,0];const st=[];
+    for(let i=0;i<ops.fnArray.length;i++){const fn=ops.fnArray[i],ar=ops.argsArray[i];
+      if(fn==O.save)st.push(ctm);else if(fn==O.restore)ctm=st.pop()||ctm;else if(fn==O.transform)ctm=mul(ctm,ar);
+      else if(fn==O.paintImageXObject||fn==O.paintInlineImageXObject){
+        const w=Math.hypot(ctm[0],ctm[1]),h=Math.hypot(ctm[2],ctm[3]);if(w<80||h<60)continue; // bỏ icon, logo nhỏ
+        let im=fn==O.paintInlineImageXObject?ar[0]:await new Promise(ok=>{const id=ar[0];(id.startsWith('g_')?page.commonObjs:page.objs).get(id,ok)});
+        if(!im)continue;const c=document.createElement('canvas');c.width=im.width;c.height=im.height;const x=c.getContext('2d');
+        if(im.bitmap)x.drawImage(im.bitmap,0,0);else if(im.data){const D=x.createImageData(im.width,im.height),n=im.width*im.height;
+          if(im.data.length==n*4)D.data.set(im.data);else if(im.data.length==n*3)for(let k=0;k<n;k++){D.data[k*4]=im.data[k*3];D.data[k*4+1]=im.data[k*3+1];D.data[k*4+2]=im.data[k*3+2];D.data[k*4+3]=255}else continue;
+          x.putImageData(D,0,0)}else continue;
+        const b=await new Promise(ok=>c.toBlob(ok,'image/jpeg',.9)),nm=newUpload(b);imgs.push(nm);items.push({y:Math.max(ctm[5],ctm[5]+ctm[3]),img:nm})}}
+    items.sort((a,b)=>b.y-a.y);
+    for(const it of items)out.push(it.img?'<p><img src="'+it.img+'" alt=""></p>':it.head?'<h3>'+esc(it.text)+'</h3>':'<p>'+esc(it.text)+'</p>');
+  }
+  return{html:sanitize(out.join('')),imgs};
+}
+
 /* ================= Công cụ cho agent ================= */
 const TOOLS=[
  ['list_people','Danh sách id và tên giảng viên',{}],
  ['show_person','Xem hồ sơ đầy đủ (JSON)',{id:{type:'string'}},['id']],
  ['update_person','Cập nhật hồ sơ. patch gồm id và các trường cần đổi (sec, en được gộp theo khoá; đặt giá trị null để xoá trường). is_new=true để tạo hồ sơ mới.',{patch:{type:'object'},is_new:{type:'boolean'}},['patch']],
  ['set_photo','Tạo ảnh chân dung 3:4 và ảnh tròn từ ảnh đã tải lên. face="cx,cy,w" (tỉ lệ 0–1: tâm mặt, độ rộng mặt) nếu cần căn lại.',{id:{type:'string'},upload:{type:'string'},face:{type:'string'}},['id','upload']],
- ['add_post','Thêm bài viết mới. post: {iso, t, te, c, html, he, ex, pe, src?}. images: danh sách upload:..., ảnh đầu là ảnh bìa.',{post:{type:'object'},images:{type:'array',items:{type:'string'}}},['post']],
+ ['read_doc','Đọc nội dung file Word/PDF admin đính kèm (doc:N). Ảnh trong file hiện dạng <img src="upload:N"> đúng vị trí.',{doc:{type:'string'}},['doc']],
+ ['add_post','Thêm bài viết mới. post: {iso, t, te, c, html, he, ex, pe, src?, doc?}. Nếu có doc thì html lấy nguyên từ file, không cần gửi html; he phải giữ các thẻ <img src="upload:N"> ở đúng vị trí tương ứng. images: ảnh thêm ngoài file (upload:...); ảnh đầu tiên (của images, hoặc của file nếu không có) là ảnh bìa.',{post:{type:'object'},images:{type:'array',items:{type:'string'}}},['post']],
  ['list_posts','Danh sách bài viết mới nhất (id, ngày, tiêu đề). q: lọc theo chữ trong tiêu đề.',{q:{type:'string'}}],
  ['show_post','Xem bài viết (thông tin + nội dung html/he)',{id:{type:'string'}},['id']],
  ['update_post','Sửa bài đã đăng. patch gồm id và các trường cần đổi: iso, t, te, c, ex, pe, src, html, he.',{patch:{type:'object'}},['patch']],
@@ -199,8 +259,11 @@ async function callTool(name,a){
     p.photo='assets/people/'+a.id+'.jpg';p.av='assets/people/av/'+a.id+'.jpg';stage('assets/people.js',joinJS(PRE.people,PEOPLE));
     imgs.push(P,A);return 'Đã tạo ảnh dọc và ảnh tròn. Admin xem ảnh bên dưới; nếu mặt lệch thì gọi lại với face.';
   }
+  if(name=='read_doc'){const d=DOCS[a.doc];if(!d)return 'Không có tài liệu '+a.doc;const h=await d;return h.html.length>20000?h.html.slice(0,20000)+'\n…(còn tiếp, bài dài '+h.html.length+' ký tự)':h.html}
   if(name=='add_post'){
-    const s=a.post||{},iso=s.iso||'',base='n'+iso.replace(/-/g,'');
+    const s={...(a.post||{})};let docImgs=[];
+    if(s.doc){const d=DOCS[s.doc];if(!d)return 'Không có tài liệu '+s.doc;const h=await d;s.html=h.html;docImgs=h.imgs}
+    a={...a,images:[...(a.images||[]),...docImgs.filter(u=>!(a.images||[]).includes(u))]};const iso=s.iso||'',base='n'+iso.replace(/-/g,'');
     let seq=1;while(POSTS.some(p=>p.id==base+String(seq).padStart(2,'0')))seq++;const id=base+String(seq).padStart(2,'0');
     const ex=clean((s.ex||(s.html||'').replace(/<[^>]+>/g,' ')),false);
     const post={id,d:/^\d{4}-\d{2}-\d{2}$/.test(iso)?fmtD(iso):'',iso,t:clean(s.t||'',false),te:clean(s.te||'',false),c:s.c,cover:'',ex:ex.length>220?ex.slice(0,217).replace(/\s\S*$/,'')+'...':ex,pe:s.pe||'',src:s.src||'',news:true,n:0};
@@ -208,7 +271,7 @@ async function callTool(name,a){
     const E=checkPost(post,body);for(const u of a.images||[])if(!UPL[u])E.push('Không có ảnh '+u);
     if(E.length)return 'KHÔNG thêm bài vì còn lỗi, hãy sửa rồi gọi lại:\n'+E.join('\n');
     let k=0;for(const u of a.images||[]){k++;const[url,img]=await saveCover(UPL[u]),rel='assets/news/'+id+'/'+String(k).padStart(2,'0')+'.jpg';
-      stage(rel,b64(url),true);body.imgs.push(rel);if(k==1){const th='assets/news/thumb/'+id+'.jpg',T=thumb(img);stage(th,b64(T),true);post.th=th;imgs.push(T)}}
+      stage(rel,b64(url),true);body.imgs.push(rel);for(const k2 of['html','he'])body[k2]=body[k2].split('"'+u+'"').join('"'+rel+'"');if(k==1){const th='assets/news/thumb/'+id+'.jpg',T=thumb(img);stage(th,b64(T),true);post.th=th;imgs.push(T)}}
     post.cover=body.imgs[0]||'';post.n=body.imgs.length;
     const pos=POSTS.findIndex(p=>!p.feat&&p.iso<=iso);POSTS.splice(pos<0?POSTS.length:pos,0,post);
     stage('assets/news/data.js',joinJS(PRE.posts,POSTS));stage('assets/news/body/'+id+'.json',JSON.stringify(body));
@@ -251,6 +314,7 @@ Nguyên tắc bắt buộc:
 - Thay đổi được tự động đăng lên web ngay sau khi bạn trả lời. Sau khi sửa xong, tóm tắt ngắn những gì đã thay đổi. Nếu yêu cầu chưa rõ, hỏi lại trước khi sửa.
 - Muốn sửa hoặc xoá bài đã đăng: gọi list_posts để tìm id, show_post để xem, rồi update_post hoặc delete_post. Trước khi xoá phải nêu rõ id và tiêu đề bài sẽ xoá; nếu có nhiều bài trùng tên thì giữ bài cũ nhất (id nhỏ nhất) và xoá bài sau, trừ khi admin nói khác.
 - Trước khi add_post, gọi list_posts với vài chữ trong tiêu đề; nếu đã có bài cùng tiêu đề thì KHÔNG thêm, báo admin.
+- Khi admin đính kèm file Word/PDF (doc:N) để đăng bài: gọi read_doc, rồi add_post với post.doc=doc:N. Không viết lại hay rút gọn nội dung tiếng Việt. Bản tiếng Anh (he) dịch đầy đủ và đặt các <img src="upload:N"> đúng chỗ như bản tiếng Việt. Tiêu đề lấy từ file (viết thường, không viết HOA toàn bộ).
 - Ảnh do admin tải lên có tên dạng upload:N; dùng đúng tên đó khi gọi set_photo hoặc add_post.
 
 Quy tắc nội dung (bắt buộc tuân theo y hệt):
@@ -287,7 +351,11 @@ $('#login').onsubmit=async e=>{e.preventDefault();$('#le').textContent='';
 function logout(){localStorage.removeItem('ctas-admin');K={};show(false)}
 $('#bo').onclick=()=>{if(Object.keys(STAGED).length&&!confirm('Còn thay đổi chưa đăng. Vẫn đăng xuất?'))return;logout();location.reload()};
 $('#ba').onclick=()=>$('#fi').click();
-function attach(files){for(const f of files){if(!f.type.startsWith('image/'))continue;const n='upload:'+(++nUp);UPL[n]=f;atts.push(n);
+function attach(files){for(const f of files){const nm=(f.name||'').toLowerCase();
+  if(/\.(docx|pdf)$/.test(nm)){const n='doc:'+(Object.keys(DOCS).length+1);DOCS[n]=(nm.endsWith('.pdf')?pdfToHtml:docxToHtml)(f);DOCS[n].name=f.name;DOCS[n].catch(()=>{});atts.push(n);
+    const d=document.createElement('div');d.className='th doc';d.innerHTML='<span></span><button type="button" title="Bỏ file">×</button>';d.firstChild.textContent=(nm.endsWith('.pdf')?'📕 ':'📘 ')+f.name;
+    d.lastChild.onclick=()=>{atts=atts.filter(x=>x!==n);d.remove()};$('#att').appendChild(d);continue}
+  if(!f.type.startsWith('image/'))continue;const n='upload:'+(++nUp);UPL[n]=f;atts.push(n);
   const d=document.createElement('div');d.className='th';d.innerHTML='<img alt=""><button type="button" title="Bỏ ảnh">×</button>';d.firstChild.src=URL.createObjectURL(f);
   d.lastChild.onclick=()=>{atts=atts.filter(x=>x!==n);d.remove()};$('#att').appendChild(d)}}
 $('#fi').onchange=e=>{attach(e.target.files);e.target.value=''};
@@ -297,7 +365,9 @@ addEventListener('dragover',e=>{e.preventDefault();$('#f').classList.add('drag')
 addEventListener('dragleave',e=>{if(!e.relatedTarget)$('#f').classList.remove('drag')});
 addEventListener('drop',e=>{e.preventDefault();$('#f').classList.remove('drag');attach(e.dataTransfer.files)});
 $('#f').onsubmit=async e=>{e.preventDefault();if($('#bs').disabled)return;let t=$('#t').value.trim();if(!t)return;
-  if(atts.length)t+='\n\nẢnh đính kèm: '+atts.join(', ');add('u',t,null,atts.map(n=>URL.createObjectURL(UPL[n])));
+  const ai=atts.filter(n=>UPL[n]),ad=atts.filter(n=>DOCS[n]);
+  for(const n of ad){try{const h=await DOCS[n];t+='\n\nTài liệu đính kèm: '+n+' ('+DOCS[n].name+', '+h.imgs.length+' ảnh trong bài)'}catch(x){add('e','Không đọc được '+DOCS[n].name+': '+x.message);return}}
+  if(ai.length)t+='\n\nẢnh đính kèm: '+ai.join(', ');add('u',t,null,ai.map(n=>URL.createObjectURL(UPL[n])));
   $('#t').value='';$('#t').style.height='auto';atts=[];$('#att').innerHTML='';$('#bs').disabled=true;const w=add('a','Đang xử lý…');
   try{const r=await chat(t);w.remove();add('a',r.reply,r.steps,[...imgs]);await publishNow('Quản trị: '+t.split('\n')[0].slice(0,100))}catch(x){w.className='m e';w.textContent='Lỗi: '+x.message}finally{$('#bs').disabled=false}};
 $('#t').onkeydown=e=>{if(e.key=='Enter'&&(e.ctrlKey||e.metaKey))$('#f').requestSubmit()};
