@@ -151,11 +151,55 @@ def _extract_www_posts(raw_html):
         urls.add(f'https://www.facebook.com/CTAS.FTU/posts/{m.group(1)}')
     for m in re.finditer(r'href="(/CTAS\.FTU/posts/[^"]+)"', raw_html):
         urls.add('https://www.facebook.com' + htmllib.unescape(m.group(1)))
+    seen_pfbids = {u.split('/')[-1].split('?')[0] for u in urls}
+    for m in re.finditer(r'pfbid\w{30,}', raw_html):
+        pfbid = m.group(0)
+        if pfbid not in seen_pfbids:
+            urls.add(f'https://www.facebook.com/CTAS.FTU/posts/{pfbid}')
+            seen_pfbids.add(pfbid)
     return list(urls)
 
 
+PLAYWRIGHT_PROFILE = os.path.join(DEFAULT_PROFILE, 'playwright-profile')
+
+
+def _fetch_fanpage_playwright():
+    """Dùng Playwright persistent context để load fanpage, scroll lấy nhiều bài."""
+    from playwright.sync_api import sync_playwright
+
+    if not os.path.exists(PLAYWRIGHT_PROFILE):
+        raise RuntimeError('Chưa có Playwright profile. Chạy cookie_refresh.py seed trước.')
+
+    with sync_playwright() as p:
+        ctx = p.chromium.launch_persistent_context(
+            PLAYWRIGHT_PROFILE,
+            channel='chrome',
+            headless=True,
+            viewport={'width': 1280, 'height': 900},
+            locale='vi-VN',
+            args=['--disable-blink-features=AutomationControlled',
+                  '--no-sandbox'],
+        )
+        page = ctx.pages[0] if ctx.pages else ctx.new_page()
+        page.goto(FANPAGE_URL, wait_until='domcontentloaded', timeout=30_000)
+        time.sleep(3)
+
+        final_url = page.url
+        if '/login' in final_url or '/checkpoint' in final_url:
+            ctx.close()
+            return '', final_url
+
+        for i in range(5):
+            page.evaluate('window.scrollTo(0, document.body.scrollHeight)')
+            time.sleep(2)
+
+        html = page.content()
+        ctx.close()
+        return html, final_url
+
+
 def _fetch_fanpage(cookie_str):
-    """GET www.facebook.com/CTAS.FTU bằng urllib, trả về (html, final_url)."""
+    """Fallback: GET bằng urllib khi không có Playwright profile."""
     import urllib.request
     headers = {
         'Cookie': cookie_str,
@@ -195,7 +239,12 @@ def cmd_scan(args):
 
     cookie_str = '; '.join(f'{c["name"]}={c["value"]}' for c in cookies)
     try:
-        raw_html, final_url = _fetch_fanpage(cookie_str)
+        if os.path.exists(PLAYWRIGHT_PROFILE):
+            log('  Dùng Playwright (scroll để load thêm bài)...')
+            raw_html, final_url = _fetch_fanpage_playwright()
+        else:
+            log('  Dùng urllib (chỉ HTML tĩnh)...')
+            raw_html, final_url = _fetch_fanpage(cookie_str)
     except Exception as e:
         log(f'  Lỗi tải trang: {e}')
         return 1
