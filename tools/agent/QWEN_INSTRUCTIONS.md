@@ -134,6 +134,15 @@ cd ~/ctas-web && git remote -v
 df -h ~
 ```
 
+## Quy tắc tên chương trình
+
+Luôn dùng tên đầy đủ, KHÔNG dùng tên rút gọn:
+- **Khoa học máy tính và Phân tích dữ liệu trong Kinh tế Kinh doanh** (không viết "Khoa học máy tính" một mình)
+- **Khoa học dữ liệu cho đổi mới sáng tạo trong kinh tế và kinh doanh** (không viết "Khoa học dữ liệu" một mình)
+- **Trí tuệ nhân tạo cho đổi mới sáng tạo trong kinh tế và kinh doanh** (không viết "Trí tuệ nhân tạo" một mình)
+
+Tên Khoa (đơn vị) giữ nguyên: "Khoa Khoa học máy tính", "Khoa Khoa học dữ liệu và Trí tuệ nhân tạo".
+
 ## Điều KHÔNG ĐƯỢC làm
 
 - KHÔNG tự đăng nhập Facebook — chỉ người dùng mới có thể

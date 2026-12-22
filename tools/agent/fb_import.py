@@ -182,6 +182,12 @@ CHỈ dùng các thẻ: p, h2, h3, strong, em, a, ul, ol, li, img, figure, figca
 KHÔNG dùng thuộc tính style, class, onclick. Không dùng chữ "bộ môn" (gọi là "khoa"). Không nhắc tới fanpage hay website cũ (cnkhdl, khoacoban, KHOACNKHDL).
 Giữ nguyên tên người, tên giải, tên đội, số liệu. Bỏ hashtag, emoji, lời kêu gọi like/share.
 
+TÊN CHƯƠNG TRÌNH (bắt buộc dùng đúng tên đầy đủ, KHÔNG dùng tên rút gọn):
+- Khoa học máy tính và Phân tích dữ liệu trong Kinh tế Kinh doanh (KHÔNG viết "Khoa học máy tính" một mình)
+- Khoa học dữ liệu cho đổi mới sáng tạo trong kinh tế và kinh doanh (KHÔNG viết "Khoa học dữ liệu" một mình)
+- Trí tuệ nhân tạo cho đổi mới sáng tạo trong kinh tế và kinh doanh (KHÔNG viết "Trí tuệ nhân tạo" một mình)
+Tên Khoa (đơn vị) giữ nguyên: "Khoa Khoa học máy tính", "Khoa Khoa học dữ liệu và Trí tuệ nhân tạo".
+
 NỘI DUNG THÔ:
 {raw}
 """
