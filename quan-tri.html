@@ -250,6 +250,10 @@ const TOOLS=[
  ['list_departments','Danh sách khoa (mã, tên, số giảng viên)',{}],
  ['show_department','Xem chi tiết khoa (JSON)',{id:{type:'string'}},['id']],
  ['update_department','Cập nhật thông tin khoa. patch gồm id (mã khoa) và các trường cần đổi. Chuỗi song ngữ dùng mảng [VN, EN].',{patch:{type:'object'}},['patch']],
+ ['list_pages','Danh sách tất cả trang HTML trên web (tên file)',{}],
+ ['show_file','Đọc nội dung một file trên web (HTML, JS, JSON, MD…). offset và limit tính theo ký tự (mặc định: 4000 ký tự đầu).',{path:{type:'string'},offset:{type:'number'},limit:{type:'number'}},['path']],
+ ['edit_file','Tìm và thay thế đoạn text trong 1 file. old_text phải khớp chính xác (kể cả khoảng trắng). Luôn gọi show_file trước để xem nội dung hiện tại.',{path:{type:'string'},old_text:{type:'string'},new_text:{type:'string'}},['path','old_text','new_text']],
+ ['batch_replace','Tìm và thay thế text trên TẤT CẢ trang HTML. Dùng khi cần đổi tên, link, hoặc nội dung xuất hiện ở nhiều trang (footer, sidebar…). Trả về danh sách file đã sửa.',{old_text:{type:'string'},new_text:{type:'string'}},['old_text','new_text']],
 ].map(([name,description,properties,required])=>({type:'function',function:{name,description,parameters:{type:'object',properties,required:required||[]}}}));
 const imgs=[];
 async function callTool(name,a){
@@ -337,6 +341,35 @@ async function callTool(name,a){
     DEPTS[id]=d;stage('assets/khoa-data.js',joinJSObj('DEPARTMENTS',DEPTS));
     return 'Đã cập nhật khoa '+id+': '+d.name[0];
   }
+  if(name=='list_pages'){
+    const pages='bai-viet cloud co-cau dao-tao dinh-huong du-an-sinh-vien ftullm giang-vien gioi-thieu hoi-thao index khoa khong-gian lms nganh nghien-cuu quan-tri techlab tin-tuc tuyen-dung'.split(' ').map(x=>x+'.html');
+    return pages.join('\n');
+  }
+  if(name=='show_file'){
+    const p=a.path;if(!p)return 'Thiếu path.';
+    if(/\.\.|^\//.test(p))return 'Path không hợp lệ.';
+    try{const s=STAGED[p]?STAGED[p].content:await getFile(p);const off=a.offset||0,lim=a.limit||4000;
+      const chunk=s.slice(off,off+lim);return(off>0?'[...từ ký tự '+off+']\n':'')+chunk+(off+lim<s.length?'\n[...còn '+(s.length-off-lim)+' ký tự, gọi lại với offset='+(off+lim)+']':'');}
+    catch(e){return 'Không đọc được file: '+e.message}
+  }
+  if(name=='edit_file'){
+    const p=a.path;if(!p)return 'Thiếu path.';
+    if(/\.\.|^\//.test(p))return 'Path không hợp lệ.';
+    try{let s=STAGED[p]?STAGED[p].content:await getFile(p);
+      const idx=s.indexOf(a.old_text);if(idx<0)return 'KHÔNG TÌM THẤY đoạn text cần thay. Gọi show_file để xem nội dung hiện tại rồi thử lại với đoạn text chính xác.';
+      if(s.indexOf(a.old_text,idx+1)>=0)return 'Đoạn text xuất hiện nhiều lần trong file. Dùng đoạn dài hơn để xác định vị trí duy nhất, hoặc dùng batch_replace nếu muốn đổi tất cả.';
+      s=s.slice(0,idx)+a.new_text+s.slice(idx+a.old_text.length);stage(p,s);
+      return 'Đã sửa '+p+' (1 chỗ). Thay đổi sẽ tự đăng lên web.';}
+    catch(e){return 'Lỗi: '+e.message}
+  }
+  if(name=='batch_replace'){
+    const pages='bai-viet cloud co-cau dao-tao dinh-huong du-an-sinh-vien ftullm giang-vien gioi-thieu hoi-thao index khoa khong-gian lms nganh nghien-cuu techlab tin-tuc tuyen-dung'.split(' ').map(x=>x+'.html');
+    const changed=[];
+    for(const pg of pages){try{let s=STAGED[pg]?STAGED[pg].content:await getFile(pg);
+      if(s.includes(a.old_text)){s=s.split(a.old_text).join(a.new_text);stage(pg,s);changed.push(pg)}}catch(e){}}
+    if(!changed.length)return 'Không tìm thấy đoạn text "'+a.old_text.slice(0,60)+'" trong trang nào.';
+    return 'Đã thay thế trong '+changed.length+' trang:\n'+changed.join('\n');
+  }
   return 'Không có công cụ '+name;
 }
 const SYSTEM=()=>`Bạn là trợ lý biên tập website CTAS (ctas.ftu.edu.vn). Bạn chỉ làm việc qua các công cụ được cấp. Hôm nay là ${new Date().toISOString().slice(0,10)}.
@@ -360,6 +393,23 @@ Nguyên tắc bắt buộc:
   · Khoa học dữ liệu cho đổi mới sáng tạo trong kinh tế và kinh doanh (KHÔNG viết "Khoa học dữ liệu" một mình)
   · Trí tuệ nhân tạo cho đổi mới sáng tạo trong kinh tế và kinh doanh (KHÔNG viết "Trí tuệ nhân tạo" một mình)
   Tên Khoa giữ nguyên: "Khoa Khoa học máy tính", "Khoa Khoa học dữ liệu và Trí tuệ nhân tạo".
+
+SỬA TRỰC TIẾP NỘI DUNG TRANG:
+- list_pages: xem danh sách tất cả trang HTML.
+- show_file(path): đọc nội dung bất kỳ file nào (HTML, JS, JSON, MD…). offset/limit tính theo ký tự. LUÔN gọi show_file trước khi edit_file.
+- edit_file(path, old_text, new_text): tìm và thay đoạn text trong 1 file. old_text phải khớp CHÍNH XÁC. Nếu không tìm thấy, gọi show_file xem lại nội dung rồi thử lại.
+- batch_replace(old_text, new_text): thay thế text trên TẤT CẢ trang HTML. Dùng khi thay đổi xuất hiện ở nhiều trang (footer, sidebar, link, tên…).
+- Dùng edit_file / batch_replace cho: sửa số liệu trang chủ, đổi link footer/sidebar, cập nhật dropdown menu, sửa nội dung bất kỳ trang nào, thêm link chương trình mới…
+- Khi thêm chương trình/khoa mới: ngoài update_program/update_department, cần dùng batch_replace để thêm link vào footer và dropdown menu của tất cả trang.
+
+NGUYÊN TẮC AN TOÀN — HỎI TRƯỚC KHI LÀM:
+1. Nếu yêu cầu không rõ ràng hoặc thiếu thông tin, LUÔN hỏi lại admin để xác nhận trước khi sửa. Ví dụ: "đổi số giảng viên" → hỏi đổi thành bao nhiêu.
+2. Trước khi sửa, NÊU RÕ cho admin biết bạn sẽ thay đổi những gì (file nào, nội dung gì) và chờ xác nhận.
+3. Với thay đổi ảnh hưởng nhiều trang (batch_replace): PHẢI liệt kê danh sách trang sẽ bị ảnh hưởng và chờ admin đồng ý.
+4. Với thay đổi không thể hoàn tác dễ dàng (xoá bài, xoá người, thay đổi cấu trúc lớn): PHẢI hỏi xác nhận.
+5. Không bịa thông tin. Nếu thiếu dữ liệu (tên tiếng Anh, số liệu…) → hỏi admin. Không tự đoán.
+6. Nếu admin nói "sửa trang chủ" nhưng không nói cụ thể sửa gì: gọi show_file('index.html') rồi hỏi admin muốn đổi phần nào.
+7. Sau khi sửa xong, tóm tắt những gì đã thay đổi (file nào, nội dung cũ → mới).
 
 Quy tắc nội dung (bắt buộc tuân theo y hệt):
 
