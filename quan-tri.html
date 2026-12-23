@@ -45,7 +45,7 @@ textarea{flex:1;font:inherit;padding:8px;border:0;outline:0;resize:none;min-heig
 'use strict';
 const API='https://ctas-admin.bason.workers.dev',BRANCH='main';
 const $=s=>document.querySelector(s),log=$('#log');
-let K={},RULES='',PEOPLE=null,POSTS=null,PRE={},STAGED={},UPL={},DOCS={},HIST=[],atts=[],nUp=0;
+let K={},RULES='',PEOPLE=null,POSTS=null,PROGRAMS=null,PROGRAMS_EN=null,DEPTS=null,PRE={},STAGED={},UPL={},DOCS={},HIST=[],atts=[],nUp=0;
 
 /* ================= GitHub ================= */
 async function gh(path,opt={}){
@@ -56,15 +56,21 @@ async function gh(path,opt={}){
 }
 const getFile=(p,br=BRANCH)=>gh('/contents/'+p+'?ref='+br+'&t='+Date.now(),{raw:true});
 function splitJS(s){const i=s.indexOf('['),j=s.lastIndexOf(']');return[s.slice(0,i),JSON.parse(s.slice(i,j+1))]}
+function splitJSObj(s,name){const pf='window.'+name+'=';const i=s.indexOf(pf);if(i<0)return null;const st=i+pf.length;let d=0,j=st;while(j<s.length){if(s[j]==='{')d++;else if(s[j]==='}'){d--;if(d===0)break}j++}return JSON.parse(s.slice(st,j+1))}
 const joinJS=(pre,d)=>pre+JSON.stringify(d)+';\n';
+const joinJSObj=(name,d)=>'window.'+name+'='+JSON.stringify(d)+';\n';
 async function loadData(){
-  const [a,b,c]=await Promise.all([getFile('assets/people.js'),getFile('assets/news/data.js'),getFile('tools/content/CONTENT_RULES.md')]);
+  const [a,b,c,d,e]=await Promise.all([getFile('assets/people.js'),getFile('assets/news/data.js'),getFile('tools/content/CONTENT_RULES.md'),getFile('assets/programs.js'),getFile('assets/khoa-data.js')]);
   let x=splitJS(a);PRE.people=x[0];PEOPLE=x[1];x=splitJS(b);PRE.posts=x[0];POSTS=x[1];RULES=c;
+  PROGRAMS=splitJSObj(d,'PROGRAMS');PROGRAMS_EN=splitJSObj(d,'PROGRAMS_EN');DEPTS=splitJSObj(e,'DEPARTMENTS');
+  if(DEPTS){const u={};for(const[k,v]of Object.entries(DEPTS))u[k]=v.name[0];UNITS=u}
 }
 const stage=(path,content,b64,del)=>{STAGED[path]={content,b64,del};$('#n').textContent=Object.keys(STAGED).length};
 // Trang nào nạp file dữ liệu nào: chỉ đổi ?v= ở đúng các trang đó để trình duyệt tải bản mới
 const USES={'assets/people.js':['khoa.html','giang-vien.html'],
-  'assets/news/data.js':'bai-viet cloud co-cau dao-tao dinh-huong du-an-sinh-vien ftullm giang-vien gioi-thieu hoi-thao index khoa khong-gian lms nganh nghien-cuu techlab tin-tuc tuyen-dung'.split(' ').map(x=>x+'.html')};
+  'assets/news/data.js':'bai-viet cloud co-cau dao-tao dinh-huong du-an-sinh-vien ftullm giang-vien gioi-thieu hoi-thao index khoa khong-gian lms nganh nghien-cuu techlab tin-tuc tuyen-dung'.split(' ').map(x=>x+'.html'),
+  'assets/programs.js':['nganh.html','khoa.html'],
+  'assets/khoa-data.js':['khoa.html']};
 async function publish(msg,branch=BRANCH){
   const ref=await gh('/git/ref/heads/'+branch),base=ref.object.sha;
   const cm=await gh('/git/commits/'+base);
@@ -83,7 +89,7 @@ async function publish(msg,branch=BRANCH){
 }
 
 /* ================= Quy tắc (giống tools/content/ctas.py) ================= */
-const UNITS={qt:'Khoa Khoa học tính toán và định lượng',cs:'Khoa Khoa học máy tính',dsai:'Khoa Khoa học dữ liệu và Trí tuệ nhân tạo',ln:'Khoa Công nghệ liên ngành'};
+let UNITS={qt:'Khoa Khoa học tính toán và định lượng',cs:'Khoa Khoa học máy tính',dsai:'Khoa Khoa học dữ liệu và Trí tuệ nhân tạo',ln:'Khoa Công nghệ liên ngành'};
 const CATS=['Thông báo','Thành tích','Sự kiện','Nghiên cứu','Đào tạo','Doanh nghiệp','Giảng viên'];
 const TITLES=['GS','PGS','TS','ThS','CN','GVC','NCS'],LIST=['interests','projects','awards','courses'],SEC=['dao-tao','cong-tac','cong-trinh'];
 const ENK=['role','field','intro','interests','projects','awards','courses','dao-tao','cong-tac'];
@@ -238,6 +244,12 @@ const TOOLS=[
  ['update_post','Sửa bài đã đăng. patch gồm id và các trường cần đổi: iso, t, te, c, ex, pe, src, html, he.',{patch:{type:'object'}},['patch']],
  ['delete_post','Xoá hẳn một bài viết khỏi web (kèm ảnh của bài).',{id:{type:'string'}},['id']],
  ['check','Kiểm tra toàn bộ hồ sơ theo quy tắc',{}],
+ ['list_programs','Danh sách chương trình đào tạo (mã, tên, mã ngành Bộ GD&ĐT)',{}],
+ ['show_program','Xem chi tiết chương trình (JSON, cả VN và EN)',{id:{type:'string'}},['id']],
+ ['update_program','Cập nhật chương trình. patch gồm id và các trường cần đổi. Luôn cập nhật cả VN và EN.',{patch:{type:'object'},patch_en:{type:'object'}},['patch']],
+ ['list_departments','Danh sách khoa (mã, tên, số giảng viên)',{}],
+ ['show_department','Xem chi tiết khoa (JSON)',{id:{type:'string'}},['id']],
+ ['update_department','Cập nhật thông tin khoa. patch gồm id (mã khoa) và các trường cần đổi. Chuỗi song ngữ dùng mảng [VN, EN].',{patch:{type:'object'}},['patch']],
 ].map(([name,description,properties,required])=>({type:'function',function:{name,description,parameters:{type:'object',properties,required:required||[]}}}));
 const imgs=[];
 async function callTool(name,a){
@@ -300,6 +312,31 @@ async function callTool(name,a){
       if(body){stage(bp,'',false,true);for(const im of body.imgs||[])stage(im,'',false,true)}if(p.th)stage(p.th,'',false,true)}
     return 'Đã xoá bài '+p.id+' ('+p.t+').';
   }
+  if(name=='list_programs'){return Object.entries(PROGRAMS).map(([k,p])=>k+' | '+(p.code||'—')+' | '+p.name).join('\n')}
+  if(name=='show_program'){const p=PROGRAMS[a.id];if(!p)return 'Không có chương trình '+a.id+'. Gọi list_programs.';return JSON.stringify({vi:p,en:PROGRAMS_EN[a.id]||{}},null,1)}
+  if(name=='update_program'){
+    const id=(a.patch||{}).id;if(!id)return 'Thiếu id trong patch.';
+    if(!PROGRAMS[id])return 'Không có chương trình '+id+'. Các mã: '+Object.keys(PROGRAMS).join(', ');
+    const p={...PROGRAMS[id]};for(const[k,v]of Object.entries(a.patch)){if(k==='id')continue;if(k==='st'&&Array.isArray(v))p.st=v;else p[k]=v}
+    PROGRAMS[id]=p;
+    if(a.patch_en){const pe={...(PROGRAMS_EN[id]||{})};for(const[k,v]of Object.entries(a.patch_en)){if(k==='id')continue;if(k==='st'&&Array.isArray(v))pe.st=v;else pe[k]=v}PROGRAMS_EN[id]=pe}
+    stage('assets/programs.js',joinJSObj('PROGRAMS',PROGRAMS)+joinJSObj('PROGRAMS_EN',PROGRAMS_EN));
+    return 'Đã cập nhật chương trình '+id+': '+p.name;
+  }
+  if(name=='list_departments'){return Object.entries(DEPTS).map(([k,d])=>k+' | '+d.name[0]+' | '+d.people.length+' GV').join('\n')}
+  if(name=='show_department'){const d=DEPTS[a.id];if(!d)return 'Không có khoa '+a.id+'. Gọi list_departments.';return JSON.stringify(d,null,1).slice(0,12000)}
+  if(name=='update_department'){
+    const id=(a.patch||{}).id;if(!id)return 'Thiếu id trong patch.';
+    if(!DEPTS[id])return 'Không có khoa '+id+'. Các mã: '+Object.keys(DEPTS).join(', ');
+    const d={...DEPTS[id]};
+    for(const[k,v]of Object.entries(a.patch)){if(k==='id')continue;
+      if(k==='rel'&&v&&typeof v==='object'){d.rel={...(d.rel||{}),...v}}
+      else if(k==='facts'||k==='people'||k==='courses'||k==='acts'||k==='serve'){d[k]=v}
+      else if(Array.isArray(v)&&v.length===2){d[k]=v}
+      else d[k]=v}
+    DEPTS[id]=d;stage('assets/khoa-data.js',joinJSObj('DEPARTMENTS',DEPTS));
+    return 'Đã cập nhật khoa '+id+': '+d.name[0];
+  }
   return 'Không có công cụ '+name;
 }
 const SYSTEM=()=>`Bạn là trợ lý biên tập website CTAS (ctas.ftu.edu.vn). Bạn chỉ làm việc qua các công cụ được cấp. Hôm nay là ${new Date().toISOString().slice(0,10)}.
@@ -316,6 +353,13 @@ Nguyên tắc bắt buộc:
 - Trước khi add_post, gọi list_posts với vài chữ trong tiêu đề; nếu đã có bài cùng tiêu đề thì KHÔNG thêm, báo admin.
 - Khi admin đính kèm file Word/PDF (doc:N) để đăng bài: gọi read_doc, rồi add_post với post.doc=doc:N. Không viết lại hay rút gọn nội dung tiếng Việt. Bản tiếng Anh (he) dịch đầy đủ và đặt các <img src="upload:N"> đúng chỗ như bản tiếng Việt. Tiêu đề lấy từ file (viết thường, không viết HOA toàn bộ).
 - Ảnh do admin tải lên có tên dạng upload:N; dùng đúng tên đó khi gọi set_photo hoặc add_post.
+- Chương trình đào tạo: gọi list_programs / show_program để xem, update_program để sửa. Luôn cập nhật cả patch (tiếng Việt) và patch_en (tiếng Anh).
+- Khoa: gọi list_departments / show_department để xem, update_department để sửa. Chuỗi song ngữ dùng mảng [VN, EN].
+- TÊN CHƯƠNG TRÌNH (bắt buộc dùng đúng tên đầy đủ, KHÔNG dùng tên rút gọn):
+  · Khoa học máy tính và Phân tích dữ liệu trong Kinh tế Kinh doanh (KHÔNG viết "Khoa học máy tính" một mình)
+  · Khoa học dữ liệu cho đổi mới sáng tạo trong kinh tế và kinh doanh (KHÔNG viết "Khoa học dữ liệu" một mình)
+  · Trí tuệ nhân tạo cho đổi mới sáng tạo trong kinh tế và kinh doanh (KHÔNG viết "Trí tuệ nhân tạo" một mình)
+  Tên Khoa giữ nguyên: "Khoa Khoa học máy tính", "Khoa Khoa học dữ liệu và Trí tuệ nhân tạo".
 
 Quy tắc nội dung (bắt buộc tuân theo y hệt):
 

@@ -1,20 +1,33 @@
 # Quy tắc nội dung website CTAS
 
-File này là chuẩn duy nhất cho **hồ sơ giảng viên** và **bài viết**. Người sửa và agent đều phải tuân theo.
+File này là chuẩn duy nhất cho mọi dữ liệu nội dung trên website. Người sửa và agent đều phải tuân theo.
 
-Các quy tắc được thực thi bằng `tools/content/ctas.py`. Mọi thay đổi phải chạy `python3 tools/content/ctas.py check` không lỗi rồi mới được đưa lên web.
+---
 
-Agent **không** sửa HTML/CSS/JS. Agent chỉ được gọi các lệnh của `ctas.py`:
+## 0. Tên chương trình đào tạo (bắt buộc dùng đúng)
 
-| Lệnh | Việc |
-|---|---|
-| `check` | Kiểm tra toàn bộ dữ liệu, in lỗi |
-| `fix` | Tự chuẩn hoá những lỗi sửa được (viết hoa, khoảng trắng, số thứ tự…) |
-| `show-person <id>` | Xem hồ sơ dạng JSON |
-| `update-person <patch.json>` | Cập nhật hồ sơ, chuẩn hoá rồi kiểm tra; lỗi thì không ghi |
-| `photo <id> <ảnh> [--face cx,cy,w]` | Tạo ảnh dọc 3:4 và ảnh tròn từ ảnh gốc |
-| `add-post <post.json> [ảnh...]` | Thêm bài mới, tạo id, ảnh bìa, ảnh thu nhỏ |
-| `preview` | In danh sách file đã thay đổi so với git |
+| Mã | Tên đầy đủ (tiếng Việt) | Tiếng Anh |
+|---|---|---|
+| `cs` | Khoa học máy tính và Phân tích dữ liệu trong Kinh tế Kinh doanh | Computer Science and Data Analytics in Economics and Business |
+| `ds` | Khoa học dữ liệu cho đổi mới sáng tạo trong kinh tế và kinh doanh | Data Science for Innovation in Economics and Business |
+| `ai` | Trí tuệ nhân tạo cho đổi mới sáng tạo trong kinh tế và kinh doanh | Artificial Intelligence for Innovation in Economics and Business |
+
+**KHÔNG** viết rút gọn (ví dụ "ngành Khoa học máy tính", "ngành Khoa học dữ liệu", "ngành Trí tuệ nhân tạo") — luôn dùng tên đầy đủ ở trên.
+
+Tên Khoa (đơn vị quản lý) giữ nguyên: "Khoa Khoa học máy tính", "Khoa Khoa học dữ liệu và Trí tuệ nhân tạo".
+
+---
+
+## 0.1. File dữ liệu
+
+| File | Nội dung | Trang sử dụng |
+|---|---|---|
+| `assets/people.js` | Hồ sơ giảng viên (`window.PEOPLE`) | giang-vien.html, khoa.html |
+| `assets/news/data.js` | Danh sách bài viết (`window.POSTS`) | tin-tuc.html, khoa.html, index.html |
+| `assets/programs.js` | Dữ liệu chương trình đào tạo (`window.PROGRAMS`, `window.PROGRAMS_EN`) | nganh.html, khoa.html |
+| `assets/khoa-data.js` | Dữ liệu khoa (`window.DEPARTMENTS`) | khoa.html |
+
+Khi sửa file dữ liệu, phải cập nhật tham số `?v=` trong tất cả trang HTML tham chiếu (cache bust).
 
 ---
 
@@ -106,3 +119,74 @@ Bài mới được chèn theo ngày (`iso`) giảm dần, ngay sau bài đang g
 - Link ra ngoài: `<a href="…" target="_blank" rel="noopener">`.
 - Ảnh nằm trong `assets/news/<id>/`, đặt tên `01.jpg`, `02.jpg`… Ảnh không chèn trong bài sẽ tự hiện ở mục "Hình ảnh".
 - Không nhắc tới website cũ (cnkhdl, khoacoban) hay fanpage KHOACNKHDL. Không dùng chữ "bộ môn".
+
+---
+
+## 3. Chương trình đào tạo (`assets/programs.js`)
+
+### 3.1. Cấu trúc
+
+`window.PROGRAMS` là object, mỗi khoá là mã ngành (`cs`, `ds`, `ai`, `qt`).
+
+| Trường | Ý nghĩa |
+|---|---|
+| `name` | Tên đầy đủ tiếng Việt (xem mục 0) |
+| `short` | Tên viết tắt: `KHMT`, `KHDL`, `AI` |
+| `khoa` | Khoa quản lý (tên tiếng Việt) |
+| `prog` | Tên chương trình (thường trùng `name`) |
+| `code` | Mã ngành Bộ GD&ĐT, ví dụ `480101` |
+| `role` | Một câu mô tả vai trò (HTML cho phép `<em>`) |
+| `intro` | Đoạn giới thiệu ngắn |
+| `st` | Mảng 5 giai đoạn học tập, mỗi giai đoạn: `{k, t, h, p, l:[]}` |
+| `dept` | Chỉ có ở khoa (qt): `dept:1` nghĩa là đây là đơn vị, không phải ngành |
+
+`window.PROGRAMS_EN` cùng cấu trúc, chứa bản tiếng Anh. `st` trong EN là mảng `[t, h, p, l[]]`.
+
+### 3.2. Quy tắc sửa
+
+1. Luôn sửa cả `window.PROGRAMS` và `window.PROGRAMS_EN` cùng lúc.
+2. `name` và `prog` phải dùng đúng tên đầy đủ ở mục 0.
+3. `code` lấy từ Đề án chính thức, không bịa.
+4. `st` luôn có 5 giai đoạn, mỗi giai đoạn có `k` (mã icon), `t` (tiêu đề), `h` (phụ đề), `p` (mô tả), `l` (danh sách kỹ năng).
+5. Khi thêm ngành mới: tạo khoá mới (ví dụ `fin`), thêm cả VN và EN, cập nhật footer tất cả HTML.
+
+---
+
+## 4. Khoa (`assets/khoa-data.js`)
+
+### 4.1. Cấu trúc
+
+`window.DEPARTMENTS` là object, mỗi khoá là mã khoa (`qt`, `cs`, `dsai`, `ln`).
+
+Chuỗi song ngữ dùng mảng `[tiếng Việt, tiếng Anh]`.
+
+| Trường | Định dạng |
+|---|---|
+| `name` | `[tên VN, tên EN]` |
+| `short` | `[viết tắt VN, viết tắt EN]` |
+| `lead` | `[mô tả VN, mô tả EN]` — 1 câu giới thiệu |
+| `serve` | Mảng mã ngành mà khoa phụ trách: `['cs']`, `['ds','ai']`… |
+| `rel` | Object: `{mã_ngành: [mô tả quan hệ VN, EN]}` |
+| `facts` | Mảng `[giá_trị, [nhãn VN, nhãn EN]]` — số liệu nổi bật |
+| `people` | Mảng `[tên, chức_vụ, lĩnh_vực, pid]` — xem 4.2 |
+| `courses` | Mảng `[tên VN, tên EN]` — học phần phụ trách |
+| `acts` | Mảng hoạt động (hiện để trống) |
+
+### 4.2. Danh sách giảng viên trong khoa
+
+Mỗi phần tử của `people`:
+```
+[tên_đầy_đủ, chức_vụ, lĩnh_vực, pid]
+```
+- `tên_đầy_đủ`: chuỗi, ví dụ `'TS GVC Nguyễn Văn Tăng'`
+- `chức_vụ`: chuỗi đơn ngữ `''` hoặc mảng `[VN, EN]`, ví dụ `['Trưởng khoa','Head of Department']`
+- `lĩnh_vực`: mảng `[VN, EN]`
+- `pid`: số (id liên kết với people.js) hoặc `null` nếu chưa có hồ sơ riêng
+
+### 4.3. Quy tắc sửa
+
+1. Khi thêm/xoá giảng viên khỏi `people`, phải cập nhật tương ứng trong `assets/people.js` (trường `k` và `unit`).
+2. `name` khoa phải dùng đúng tên ở mục 1.3 (hồ sơ giảng viên).
+3. `facts` chỉ chứa số liệu thực tế, không bịa.
+4. Khi thêm khoa mới: chọn mã ngắn (ví dụ `fin`), thêm vào `DEPARTMENTS`, cập nhật bảng khoa ở mục 1.3, và thêm `UNITS` trong trang quản trị.
+5. Thứ tự `people`: lãnh đạo trước (Hiệu trưởng, Phó Hiệu trưởng, Trưởng khoa), rồi giảng viên theo thứ tự bảng chữ cái.

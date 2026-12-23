@@ -168,6 +168,8 @@ nav.gh{position:sticky;top:0;z-index:50;background:rgba(255,254,244,.92);backdro
 <div class="subbar"><div class="sb-in"><a id="back" href="index.html">← Về trang chủ</a><div class="tabs" id="tabs"></div></div></div>
 <main id="app"></main>
 <footer class="sf"><div class="sf-in"><div class="talk"><h2>LET'S TALK</h2><a href="mailto:ctas@ftu.edu.vn" class="round">Liên hệ</a></div><div class="foot-grid"><div class="f-brand"><a href="index.html" class="f-logo f-ctas"><img class="ctas-logo ctas-logo-ft" src="assets/logo/ctas-color/ctas-logo-160.png" alt="CTAS" width="160" height="56"><img class="logo-b logo-b-ft" src="assets/logo/ctas-mono/ctas-b2-white-160.png" alt="" width="190" height="60"><span><small>Trường Công nghệ<br>và Khoa học ứng dụng</small></span></a><p>Đơn vị thành viên của Trường Đại học Ngoại thương</p><p class="f-meta">91 Chùa Láng, Đống Đa, Hà Nội<br><a href="mailto:ctas@ftu.edu.vn">ctas@ftu.edu.vn</a></p></div><div><h5>Giới thiệu</h5><a href="gioi-thieu.html">Lịch sử, sứ mạng, tầm nhìn</a><a href="co-cau.html">Cơ cấu tổ chức</a><a href="tin-tuc.html">Tin tức</a><a href="khong-gian.html">Không gian học tập &amp; nghiên cứu</a></div><div><h5>Đào tạo</h5><a href="dao-tao.html">Tổng quan đào tạo</a><a href="nganh.html?m=cs">Khoa học máy tính và Phân tích dữ liệu trong Kinh tế Kinh doanh</a><a href="nganh.html?m=ds">Khoa học dữ liệu cho đổi mới sáng tạo trong kinh tế và kinh doanh</a><a href="nganh.html?m=ai">Trí tuệ nhân tạo cho đổi mới sáng tạo trong kinh tế và kinh doanh</a><a href="dinh-huong.html">Định hướng phát triển</a></div><div><h5>Nghiên cứu</h5><a href="lms.html">FTU LMS</a><a href="ftullm.html">FTULLM Assistant</a><a href="cloud.html">FTU Cloud</a><a href="techlab.html">FTU Techlab</a><a href="hoi-thao.html">Hội thảo khoa học 2026</a><a href="du-an-sinh-vien.html">Dự án sinh viên</a><a href="tuyen-dung.html">Tuyển dụng</a></div><div><h5>Liên kết</h5><a href="https://ftu.edu.vn" target="_blank" rel="noopener">Trường Đại học Ngoại thương</a><a href="https://ftds.online" target="_blank" rel="noopener">Hệ thống học tập LMS</a><a href="https://cloud.ftds.online" target="_blank" rel="noopener">FTU Cloud</a><a href="https://ftulabs.github.io" target="_blank" rel="noopener">FTU Labs</a></div></div><div class="copy"><span>© 2026 Trường Công nghệ và Khoa học ứng dụng, Trường Đại học Ngoại thương</span><span>Nexus of Excellence</span></div></div></footer>
+<script src="assets/programs.js?v=202612241200"></script>
+<script src="assets/khoa-data.js?v=202612241200"></script>
 <script src="assets/people.js?v=202612211551"></script>
 <script>
 const root=document.documentElement;
@@ -176,52 +178,17 @@ root.dataset.theme=localStorage.getItem('ctas-theme2')||'light';
 const E=LANG==='en';const t=(vi,en)=>E&&en?en:vi;
 const SRC='bai-viet.html?id=';
 const pslug=n=>String(n).replace(/^(GS|PGS|TS|ThS|Th\.S|CN|GVC|NCS|[.,\s])+/g,'').trim().replace(/đ/g,'d').replace(/Đ/g,'D').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
-const MAJ={cs:[t('Khoa học máy tính và Phân tích dữ liệu trong Kinh tế Kinh doanh','Computer Science and Data Analytics in Economics and Business'),'nganh.html?m=cs'],ds:[t('Khoa học dữ liệu cho đổi mới sáng tạo trong kinh tế và kinh doanh','Data Science for Innovation in Economics and Business'),'nganh.html?m=ds'],ai:[t('Trí tuệ nhân tạo cho đổi mới sáng tạo trong kinh tế và kinh doanh','Artificial Intelligence for Innovation in Economics and Business'),'nganh.html?m=ai']};
-const D={
- qt:{name:t('Khoa Khoa học tính toán và định lượng','Department of Computational & Quantitative Science'),short:t('KHTT&ĐL','CQS'),
-  lead:t('Khoa nền tảng của Trường Công nghệ và Khoa học ứng dụng: cung cấp toán học, xác suất - thống kê và mô hình định lượng cho cả ba ngành đào tạo và cho toàn Trường Đại học Ngoại thương.','The foundational department of CTAS: mathematics, probability & statistics and quantitative modelling for all three majors and for Foreign Trade University as a whole.'),
-  serve:['cs','ds','ai'],
-  rel:{cs:t('Toán rời rạc, đại số tuyến tính và giải tích làm nền cho thuật toán và hệ thống.','Discrete maths, linear algebra and calculus underpin algorithms and systems.'),
-       ds:t('Xác suất - thống kê, chuỗi thời gian và mô hình định lượng để phân tích dữ liệu kinh tế.','Probability, statistics, time series and quantitative models for economic data.'),
-       ai:t('Toán học trong học máy - học sâu: tối ưu, đại số tuyến tính, xác suất.','Mathematics of machine & deep learning: optimisation, linear algebra, probability.')},
-  facts:[['3',t('ngành được hỗ trợ','majors supported')]],
-  duties:[t('Giảng dạy Toán cao cấp, Lý thuyết xác suất và thống kê toán, Toán kinh tế cho các hệ đào tạo của Trường.','Teaching Advanced Mathematics, Probability & Mathematical Statistics and Mathematical Economics across the University.'),
-          t('Giảng dạy bằng tiếng Anh: Toán trong khoa học quản lý; Đại số và Giải tích trong kinh tế và kinh doanh (chương trình tiên tiến).','English-taught: Mathematics for Management Science; Algebra & Calculus in Economics and Business (advanced programmes).'),
-          t('Nghiên cứu ứng dụng mô hình toán học trong khoa học dữ liệu cho các bài toán kinh tế - xã hội.','Research on mathematical models in data science for socio-economic problems.')],
-  units:[],
-  people:[['TS GVC Nguyễn Văn Tăng',t('Trưởng khoa','Head of Department'),t('Khoa học máy tính','Computer science'),651],
-   ['TS Nguyễn Văn Minh','',t('Hình học và hệ động lực','Geometry & dynamical systems'),159],
-   ['TS GVC Hà Thị Thu Hiền','',t('Đại số và lý thuyết số','Algebra & number theory'),140],
-   ['TS GVC Phùng Thị Thu Hiền','',t('Cơ sở toán học cho tin học','Mathematical foundations of informatics'),125],
-   ['TS Nguyễn Dương Nguyễn','',t('Toán ứng dụng','Applied mathematics'),177],
-   ['TS GVC Lâm Văn Sơn','',t('Toán kinh tế','Mathematical economics'),699],
-   ['ThS GVC Trần Phương Chi','',t('Đảm bảo toán học cho hệ thống tính toán','Mathematical foundations of computing systems'),130],
-   ['ThS NCS Phan Thị Hương','',t('Toán học','Mathematics'),148],
-   ['ThS NCS Phạm Ngọc Mai','',t('Toán giải tích','Mathematical analysis'),146],
-   ['ThS GVC Lê Thanh Nguyệt','',t('Xử lý thông tin và truyền thông','Information processing & communication'),134],
-   ['ThS NCS Vũ Thị Hương Sắc','',t('Toán học','Mathematics'),150]],
-  courses:[t('Toán cao cấp','Advanced Mathematics'),t('Lý thuyết xác suất và thống kê toán','Probability & Mathematical Statistics'),t('Toán kinh tế','Mathematical Economics'),t('Toán, xác suất và thống kê trong kinh tế','Mathematics, Probability and Statistics in Economics'),t('Mô hình chuỗi thời gian trong kinh tế và kinh doanh (TOA206)','Time-series Models in Economics and Business (TOA206)'),t('Toán trong khoa học quản lý (tiếng Anh)','Mathematics for Management Science (English)'),t('Đại số và Giải tích trong kinh tế và kinh doanh (tiếng Anh)','Algebra & Calculus in Economics and Business (English)')],
-  acts:[]},
- cs:{name:t('Khoa Khoa học máy tính','Department of Computer Science'),short:t('KHMT','CS'),
-  lead:t('Khoa quản lý ngành Khoa học máy tính - ngành được xây dựng đề án và tuyển sinh thành công từ năm học 2024-2025.','The department managing the Computer Science major - launched and first enrolled in 2024-2025.'),
-  serve:['cs'],rel:{cs:t('Quản lý chương trình tích hợp Khoa học máy tính và Dữ liệu trong Kinh tế và Kinh doanh.','Manages the integrated programme in Computer Science and Data for Economics and Business.')},
-  facts:[['2024',t('tuyển sinh khoá đầu','first intake')],['1',t('ngành quản lý','major managed')]],
-  duties:[t('Đào tạo ngành Khoa học máy tính gắn với kinh tế và kinh doanh.','Training Computer Science linked with economics and business.'),t('Kết nối doanh nghiệp: WorldQuant (học phần iTEC1), DEHA Việt Nam.','Industry links: WorldQuant (iTEC1 course), DEHA Vietnam.'),t('Bồi dưỡng đội tuyển Olympic Tin học, Olympic AI, ICPC và hackathon.','Coaching teams for the Informatics and AI Olympiads, ICPC and hackathons.')],
-  units:[],
-  people:[['GS TS Lê Sỹ Vinh',t('Hiệu trưởng','Rector'),t('Công nghệ thông tin','Information technology'),null],
-   ['PGS TS Đặng Xuân Thọ',t('Phó Hiệu trưởng','Vice Rector'),t('Khoa học máy tính','Computer science'),null],
-   ['ThS GVC Tô Thị Hải Yến','',t('Đảm bảo toán học cho hệ thống tính toán','Mathematical foundations of computing systems'),120],
-   ['TS Trần Trọng Huy','',t('Toán tin ứng dụng','Applied informatics'),128],
-   ['ThS Trần Thị Thu Ngân','',t('Công nghệ phần mềm','Software engineering'),132],
-   ['CN Nguyễn Duy Chí Dũng','',t('Khoa học máy tính (đang học sau đại học ở nước ngoài)','Computer science (pursuing graduate study abroad)'),null]],
-  courses:[t('iTEC1 - Định hướng nghề nghiệp','iTEC1 - Career orientation'),t('Tư duy thiết kế','Design thinking'),t('Tin học','Informatics'),t('Tin học ứng dụng','Applied informatics'),t('Công nghệ số và ứng dụng trí tuệ nhân tạo','Digital technology & applied AI')],
-  acts:[]},
- dsai:{name:t('Khoa Khoa học dữ liệu và Trí tuệ nhân tạo','Department of Data Science and AI'),short:t('KHDL&AI','DS&AI'),
-  lead:t('Khoa quản lý hai ngành Trí tuệ nhân tạo và Khoa học dữ liệu cho đổi mới sáng tạo trong kinh tế và kinh doanh.','The department managing Data Science and Artificial Intelligence for innovation in economics and business.'),
-  serve:['ds','ai'],rel:{ds:t('Chương trình Khoa học dữ liệu trong Đổi mới sáng tạo Kinh tế và Kinh doanh - hội thảo lấy ý kiến mở ngành ngày 22/8/2025.','Data Science for Innovation in Economics and Business - consultation workshop on 22/8/2025.'),ai:t('Chương trình Trí tuệ nhân tạo cho đổi mới sáng tạo trong kinh tế và kinh doanh.','Artificial Intelligence for innovation in economics and business.')},
-  facts:[['2',t('ngành quản lý','majors managed')]],duties:[],units:[],people:[['PGS TS Lê Hồng Phương',t('Phó Hiệu trưởng','Vice Rector'),t('Khoa học máy tính','Computer science'),null],['TS GVC Phùng Duy Quang','',t('Lý thuyết xác suất và thống kê','Probability & statistics'),119],['TS Phạm Thị Kim Dung','',t('Khoa học máy tính','Computer science'),725],['TS Đoàn Quang Hưng','',t('Công nghệ thông tin','Information technology'),191],['ThS Trần Công Minh',t('Huấn luyện đội tuyển Olympic AI','Olympic AI team coach'),t('Khoa học dữ liệu, Thị giác máy tính','Data science, Computer vision'),945],['ThS NCS Nguyễn Hữu Thịnh','',t('Toán ứng dụng','Applied mathematics'),144]],courses:[],
-  acts:[]},
- ln:{name:t('Khoa Công nghệ liên ngành','Department of Interdisciplinary Technology'),short:t('CNLN','IT'),lead:t('Khoa phụ trách các chương trình đào tạo liên ngành, kết hợp khoa học máy tính, trí tuệ nhân tạo và khoa học dữ liệu với các lĩnh vực thế mạnh của Trường Đại học Ngoại thương như kinh doanh, tài chính, chuỗi cung ứng và logistics.','The department for interdisciplinary programmes that combine computer science, AI and data science with Foreign Trade University strengths such as business, finance, supply chain and logistics.'),serve:[],rel:{},facts:[['2',t('chương trình liên ngành dự kiến','planned interdisciplinary programmes')]],duties:[],units:[],people:[],courses:[],acts:[]}};
+const P=window.PROGRAMS,PE=window.PROGRAMS_EN||{};
+const MAJ={};for(const m of['cs','ds','ai'])MAJ[m]=[t(P[m].name,(PE[m]||{}).name||P[m].name),'nganh.html?m='+m];
+const DR=window.DEPARTMENTS;
+const D={};for(const k in DR){const r=DR[k];D[k]={
+  name:t(...r.name),short:t(...r.short),lead:t(...r.lead),
+  serve:r.serve,
+  rel:Object.fromEntries(Object.entries(r.rel||{}).map(([m,v])=>[m,t(...v)])),
+  facts:r.facts.map(f=>[f[0],t(...f[1])]),
+  people:r.people.map(p=>[p[0],Array.isArray(p[1])?t(...p[1]):p[1],t(...p[2]),p[3]]),
+  courses:r.courses.map(c=>t(...c)),
+  acts:r.acts||[],units:r.units||[]}};
 /* Chức năng - nhiệm vụ theo Đề án thành lập Trường (mục 5.3.3, 5.3.4). Khoa không còn bộ môn; tin sinh hoạt chuyên môn xem ở mục Tin tức. */
 const FN_NG=t('Tham mưu cho Hiệu trưởng về phát triển và quản lý giảng dạy, nghiên cứu khoa học và phục vụ cộng đồng trong các ngành được giao.','Advises the Dean on developing and managing teaching, research and community service in its assigned majors.');
 const FN_DC=t('Tham mưu cho Hiệu trưởng về phát triển và quản lý giảng dạy các học phần giáo dục đại cương được giao.','Advises the Dean on developing and managing the general-education courses assigned to it.');
